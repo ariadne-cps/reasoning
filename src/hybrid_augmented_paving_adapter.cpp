@@ -30,6 +30,7 @@
 #include <utility>
 
 #include "analysis_paving_factory.hpp"
+#include "reasoning/hybrid_auxiliary_mapping.hpp"
 #include "system/hybrid_automaton_interface.hpp"
 
 namespace Ariadne {
