@@ -205,38 +205,8 @@ Void export_reachability_analyser(pybind11::module& module, const char* name) {
 Void export_hybrid_reasoning(pybind11::module& module) {
     using Analyser = HybridReachabilityAnalyser;
     using Configuration = HybridReachabilityAnalyserConfiguration;
-    using EvolverConfiguration = HybridEvolverBaseConfiguration;
 
     const auto reference_internal = pybind11::return_value_policy::reference_internal;
-
-    // The concrete hybrid sets implement both the compact initial-set and
-    // open safe-set interfaces required by the analyser's C++ API.
-    pybind11::class_<HybridBoundedConstraintSet> hybrid_set_class(module, "HybridBoundedConstraintSet");
-    hybrid_set_class.def(pybind11::init<const DiscreteLocation&, const RealExpressionBoundedConstraintSet&>());
-    hybrid_set_class.def("adjoin", &HybridBoundedConstraintSet::adjoin, reference_internal);
-    hybrid_set_class.def("location", &HybridBoundedConstraintSet::location);
-    hybrid_set_class.def("__str__", &__cstr__<HybridBoundedConstraintSet>);
-
-    // Hybrid evolution was not previously constructible from the composed
-    // Python module.  Register an actual evolver, not a type-only placeholder.
-    pybind11::class_<GeneralHybridEvolver> evolver_class(module, "GeneralHybridEvolver");
-    evolver_class.def(pybind11::init([](const HybridAutomaton& system) {
-        return std::make_unique<GeneralHybridEvolver>(static_cast<const HybridAutomatonInterface&>(system));
-    }));
-    evolver_class.def("configuration", [](GeneralHybridEvolver& evolver) -> EvolverConfiguration& { return evolver.configuration(); }, reference_internal);
-    evolver_class.def("set_integrator", [](GeneralHybridEvolver& evolver, const IntegratorInterface& integrator) {
-        evolver.set_integrator(integrator);
-    });
-    evolver_class.def("__str__", &__cstr__<GeneralHybridEvolver>);
-
-    pybind11::class_<EvolverConfiguration> evolver_configuration_class(module, "HybridEvolverConfiguration");
-    evolver_configuration_class.def("set_flow_accuracy", &EvolverConfiguration::set_flow_accuracy);
-    evolver_configuration_class.def("set_maximum_step_size", &EvolverConfiguration::set_maximum_step_size);
-    evolver_configuration_class.def("set_maximum_enclosure_radius", &EvolverConfiguration::set_maximum_enclosure_radius);
-    evolver_configuration_class.def("set_maximum_spacial_error", &EvolverConfiguration::set_maximum_spacial_error);
-    evolver_configuration_class.def("set_enable_reconditioning", &EvolverConfiguration::set_enable_reconditioning);
-    evolver_configuration_class.def("set_enable_subdivisions", &EvolverConfiguration::set_enable_subdivisions);
-    evolver_configuration_class.def("__repr__", &__cstr__<EvolverConfiguration>);
 
     // The returned storage and certificate must be inspectable from Python.
     export_safety_certificate<Analyser>(module, "HybridSafetyCertificate");
