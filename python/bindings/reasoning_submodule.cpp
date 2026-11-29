@@ -30,7 +30,7 @@
 
 #include "evolution/hybrid_evolver.hpp"
 #include "evolution/vector_field_evolver.hpp"
-#include "hybrid/hybrid_bounded_constraint_set.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "paving/augmented_paving.hpp"
 #include "pybind11.hpp"
 #include "reasoning/hybrid_augmented_paving_value.hpp"

@@ -26,7 +26,7 @@
  *  @brief Generic Hybrid<Paving> auxiliary extension: lazy locations and backend preservation.
  */
 
-#include "hybrid/hybrid_set.hpp"
+#include "evolution/hybrid_set.hpp"
 #include "logging/test_runner.hpp"
 #include "paving/binary_tree_paving.hpp"
 #include "paving/robdd_paving.hpp"

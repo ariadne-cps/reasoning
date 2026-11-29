@@ -26,14 +26,14 @@ require_same_dependency_commit(EquationSolving CHAINS
 require_same_dependency_commit(Cdcl CHAINS
     "smt|cdcl" "sat|cdcl")
 require_same_dependency_commit(Symbolic CHAINS
-    "evolution|system|hybrid|labelled|symbolic"
-    "evolution|system|hybrid|expression-set|symbolic"
+    "evolution|system|hybrid|symbolic"
+    "evolution|system|expression-set|symbolic"
     "smt|symbolic")
 require_same_dependency_commit(Bdd CHAINS
     "paving|bdd"
     "sat|bdd")
 require_same_dependency_commit(ConstraintSolving CHAINS
-    "evolution|system|hybrid|expression-set|set|constraint-solving"
+    "evolution|system|expression-set|set|constraint-solving"
     "smt|constraint-solving")
 require_same_dependency_commit(Logging CHAINS
     "evolution|integration|logging" "benchmarking|logging")
