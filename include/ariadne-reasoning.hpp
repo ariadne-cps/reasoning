@@ -28,7 +28,6 @@
 
 #ifndef ARIADNE_ARIADNE_REASONING_HPP
 #define ARIADNE_ARIADNE_REASONING_HPP
-#include "reasoning/hybrid_auxiliary_mapping.hpp"
 #include "labelled/labelled_mapping.hpp"
 #include "paving/augmented_paving.hpp"
 #include "reasoning/augmented_paving_orbit.hpp"
@@ -36,6 +35,7 @@
 #include "reasoning/hybrid_augmented_paving_orbit.hpp"
 #include "reasoning/hybrid_augmented_paving_value.hpp"
 #include "reasoning/hybrid_augmented_paving_value_drawing.hpp"
+#include "reasoning/hybrid_auxiliary_mapping.hpp"
 #include "reasoning/hybrid_grid_value.hpp"
 #include "reasoning/hybrid_reachability_analyser.hpp"
 #include "reasoning/hybrid_reachability_analyser_interface.hpp"
