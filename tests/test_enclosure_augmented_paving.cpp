@@ -27,14 +27,14 @@
  */
 
 // Verify the continuous and hybrid enclosure-to-augmented-paving adapters.
-#include "function/taylor_function.hpp"
-#include "reasoning/hybrid_auxiliary_mapping.hpp"
 #include "evolution/hybrid_set.hpp"
+#include "function/taylor_function.hpp"
 #include "logging/test_runner.hpp"
 #include "paving/binary_tree_paving.hpp"
 #include "paving/paver.hpp"
 #include "reasoning/enclosure_augmented_paving.hpp"
 #include "reasoning/hybrid_augmented_paving_value.hpp"
+#include "reasoning/hybrid_auxiliary_mapping.hpp"
 #include "reasoning/hybrid_grid_value.hpp"
 #include "reasoning/hybrid_paving_value.hpp"
 

@@ -32,10 +32,10 @@
 #include <utility>
 
 #include "drawing/labelled_set.hpp"
-#include "geometry/box.hpp"
-#include "reasoning/hybrid_auxiliary_mapping.hpp"
 #include "evolution/hybrid_set.hpp"
+#include "geometry/box.hpp"
 #include "paving/binary_tree_paving.hpp"
+#include "reasoning/hybrid_auxiliary_mapping.hpp"
 #include "system/hybrid_automaton_interface.hpp"
 
 namespace Ariadne {

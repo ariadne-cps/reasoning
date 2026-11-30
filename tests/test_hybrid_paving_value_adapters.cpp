@@ -28,10 +28,10 @@
 
 #include <memory>
 
-#include "function/function.hpp"
-#include "geometry/box.hpp"
 #include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "evolution/hybrid_set.hpp"
+#include "function/function.hpp"
+#include "geometry/box.hpp"
 #include "hybrid_scalings_test_util.hpp"
 #include "logging/test_runner.hpp"
 #include "paving/binary_tree_paving.hpp"
