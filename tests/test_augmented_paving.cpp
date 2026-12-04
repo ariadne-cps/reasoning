@@ -35,7 +35,7 @@
 #include "drawing/labelled_figure.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/vector_field_evolver.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "function/function.hpp"
 #include "geometry/box.hpp"
 #include "integration/integrator.hpp"
@@ -51,7 +51,7 @@
 #include "rendering/null_rendering.hpp"
 #include "set/function_set.hpp"
 #include "set/list_set.hpp"
-#include "system/vector_field.hpp"
+#include "system/odae.hpp"
 #include "utility/tuple.hpp"
 
 #include "ariadne-testing.hpp"
@@ -64,7 +64,7 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
     RealVariable x;
     RealVariable y;
     RealVariable a;
-    VectorField system;
+    OrdinaryDifferentialAlgebraicEquation system;
     Grid grid;
 
   public:
@@ -79,7 +79,7 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
     }
 
     Void test_augmented_paving_interface() {
-        Mapping mapping = system.auxiliary_mapping();
+        Mapping mapping = system.auxiliary_function();
         AugmentedPaving storage(grid, mapping);
         ARIADNE_TESTING_PROVE(storage.is_empty());
         ARIADNE_TESTING_EXPECT_EQUAL(storage.size(), 0u);
@@ -159,7 +159,7 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
     Void test_labelled_augmented_paving_value() {
         RealSpace state_space = system.state_space();
         RealSpace auxiliary_space = system.auxiliary_space();
-        Mapping mapping = system.auxiliary_mapping();
+        Mapping mapping = system.auxiliary_function();
 
         const auto lgrid = make_labelled_grid(grid, state_space);
         ARIADNE_TESTING_PROVE(lgrid.value() == grid);
@@ -225,7 +225,7 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
         RealSpace other_state_space({u, v});
         RealSpace state_space = system.state_space();
         RealSpace auxiliary_space = system.auxiliary_space();
-        Mapping mapping = system.auxiliary_mapping();
+        Mapping mapping = system.auxiliary_function();
 
         // Grid/mapping dimension mismatch.
         ARIADNE_TESTING_EXPECT_EXCEPTION(make_labelled_augmented_paving(
@@ -233,7 +233,7 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
         // Labelled grid whose space differs from the system state space.
         const auto other_lgrid = make_labelled_grid(grid, other_state_space);
         ARIADNE_TESTING_EXPECT_EXCEPTION(make_labelled_augmented_paving(other_lgrid, system));
-        VectorField other_system(List<DottedRealAssignment>{dot(u) = -u, dot(v) = -v});
+        OrdinaryDifferentialAlgebraicEquation other_system(List<DottedRealAssignment>{dot(u) = -u, dot(v) = -v});
         const auto lgrid = make_labelled_grid(grid, state_space);
         ARIADNE_TESTING_EXPECT_EXCEPTION(make_labelled_augmented_paving(lgrid, other_system));
 
@@ -250,7 +250,7 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
     }
 
     Void test_augmented_paving_orbit() {
-        Mapping mapping = system.auxiliary_mapping();
+        Mapping mapping = system.auxiliary_function();
         AugmentedPaving initial(grid, mapping);
         initial.adjoin_outer_approximation(ExactBoxType({
                                                {0, 1},
@@ -323,7 +323,7 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
 
     Void test_enclosure_augmented_paving() {
         GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-2_pr));
-        VectorFieldEvolver evolver(system, integrator);
+        ContinuousTimeEvolver<ValidatedTag> evolver(system, integrator);
 
         ExactBoxType box({
             {0, 2},
@@ -333,17 +333,17 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
         // Attach the same auxiliary mapping as the system, so that adjoining
         // the enclosure to storage built from the system triggers the
         // consistency warning path.
-        enclosure.set_auxiliary_mapping(system.auxiliary_mapping());
+        enclosure.set_auxiliary_mapping(system.auxiliary_function());
 
-        AugmentedPaving storage(grid, system.auxiliary_mapping());
+        AugmentedPaving storage(grid, system.auxiliary_function());
         adjoin_outer_approximation_to(enclosure, storage, 2u, Paver(new AffinePaver()));
         ARIADNE_TESTING_PROVE(storage.size() > 0u);
 
         // Same-sized but distinct auxiliary mapping: the consistency check
         // evaluates the pointer comparison as false.
-        VectorField twin_system(List<DottedRealAssignment>{dot(x) = -x, dot(y) = -y},
+        OrdinaryDifferentialAlgebraicEquation twin_system(List<DottedRealAssignment>{dot(x) = -x, dot(y) = -y},
                                 List<RealAssignment>{let(a) = x + y});
-        AugmentedPaving twin_storage(grid, twin_system.auxiliary_mapping());
+        AugmentedPaving twin_storage(grid, twin_system.auxiliary_function());
         adjoin_outer_approximation_to(enclosure, twin_storage, 2u, Paver(new AffinePaver()));
         ARIADNE_TESTING_PROVE(twin_storage.size() > 0u);
 

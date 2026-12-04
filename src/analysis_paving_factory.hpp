@@ -38,7 +38,7 @@
 #include "reasoning/reachability_analyser.hpp"
 
 namespace Ariadne {
-class HybridAutomatonInterface;
+class ContinuousTimeHybridAutomatonInterface;
 
 /** @brief Construct the storage representation selected by a reachability analyser. */
 template<class STORAGE>
@@ -54,11 +54,11 @@ struct AnalysisPavingFactory {
 template<>
 struct AnalysisPavingFactory<HybridAugmentedPaving> {
     /** @brief Construct an empty value on a generic grid family, with a binary-tree backend. */
-    static HybridAugmentedPaving make(const Hybrid<Grid>& grids, const HybridAutomatonInterface& system) {
+    static HybridAugmentedPaving make(const Hybrid<Grid>& grids, const ContinuousTimeHybridAutomatonInterface& system) {
         return make_hybrid_augmented_paving(grids, system);
     }
     /** @brief Lift a generic hybrid state paving to augmented values using the automaton's auxiliary mapping. */
-    static HybridAugmentedPaving make(const Hybrid<Paving>& state, const HybridAutomatonInterface& system) {
+    static HybridAugmentedPaving make(const Hybrid<Paving>& state, const ContinuousTimeHybridAutomatonInterface& system) {
         return make_hybrid_augmented_paving(state, make_hybrid_auxiliary_mapping(system));
     }
 };

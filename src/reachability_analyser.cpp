@@ -38,9 +38,9 @@
 
 #include "algebra/matrix.hpp"
 #include "algebra/vector.hpp"
-#include "evolution/iterated_map_evolver.hpp"
+#include "evolution/discrete_time_evolver.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/vector_field_evolver.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "function/functional.hpp"
 #include "geometry/box.hpp"
 #include "integration/integrator.hpp"
@@ -51,7 +51,7 @@
 #include "rendering/figure.hpp"
 #include "set/function_set.hpp"
 #include "set/list_set.hpp"
-#include "system/vector_field.hpp"
+#include "system/odae.hpp"
 #include "utility/exceptions.hpp"
 
 #include "equation-solving/equation_solver.hpp"
@@ -59,11 +59,11 @@
 
 namespace Ariadne {
 
-template class ReachabilityAnalyser<IteratedMap>;
-template class ReachabilityAnalyserConfiguration<IteratedMap>;
+template class ReachabilityAnalyser<DifferenceAlgebraicEquation>;
+template class ReachabilityAnalyserConfiguration<DifferenceAlgebraicEquation>;
 
-template class ReachabilityAnalyser<VectorField>;
-template class ReachabilityAnalyserConfiguration<VectorField>;
+template class ReachabilityAnalyser<ContinuousDynamics>;
+template class ReachabilityAnalyserConfiguration<ContinuousDynamics>;
 
 OutputStream& operator<<(OutputStream& os, const ChainOverspillPolicy& policy) {
     switch (policy) {

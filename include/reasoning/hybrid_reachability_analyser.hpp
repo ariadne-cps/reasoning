@@ -33,7 +33,7 @@
 #include <utility>
 
 #include "evolution/configuration_interface.hpp"
-#include "evolution/hybrid_evolver_interface.hpp"
+#include "evolution/hybrid_continuous_time_evolver_interface.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "hybrid/hybrid_set.decl.hpp"
@@ -44,7 +44,7 @@
 #include "reasoning/hybrid_grid_value.hpp"
 #include "reasoning/hybrid_reachability_analyser_interface.hpp"
 #include "reasoning/reachability_analyser.hpp"
-#include "system/hybrid_automaton_interface.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 
 namespace Ariadne {
 
@@ -52,14 +52,13 @@ template<class ES>
 class Orbit;
 
 class DiscreteLocation;
-class HybridAutomatonInterface;
+class ContinuousTimeHybridAutomatonInterface;
 
 template<class ES>
 class HybridListSet;
 
-class HybridEvolverInterface;
 
-class HybridAutomaton;
+class ContinuousTimeHybridAutomaton;
 
 template<>
 struct SafetyCertificate<HybridSpace> {
@@ -74,28 +73,28 @@ struct SafetyCertificate<HybridSpace> {
 };
 
 using HybridSafetyCertificate = SafetyCertificate<HybridSpace>;
-using HybridReachabilityAnalyserConfiguration = ReachabilityAnalyserConfiguration<HybridAutomatonInterface>;
+using HybridReachabilityAnalyserConfiguration = ReachabilityAnalyserConfiguration<ContinuousTimeHybridAutomatonInterface>;
 
 template<>
-class ReachabilityAnalyserConfiguration<HybridAutomatonInterface>;
+class ReachabilityAnalyserConfiguration<ContinuousTimeHybridAutomatonInterface>;
 
 //! \ingroup AnalysisModule
 //! \ingroup HybridDynamicsSubModule
 //! \brief A class for performing reachability analysis on a hybrid system.
 class HybridReachabilityAnalyser
-    : public ReachabilityAnalyser<HybridAutomatonInterface> {
+    : public ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface> {
   public:
     typedef HybridReachabilityAnalyserConfiguration ConfigurationType;
-    using typename ReachabilityAnalyser<HybridAutomatonInterface>::CompactSetInterfaceType;
-    using typename ReachabilityAnalyser<HybridAutomatonInterface>::OvertSetInterfaceType;
-    using typename ReachabilityAnalyser<HybridAutomatonInterface>::TimeType;
+    using typename ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>::CompactSetInterfaceType;
+    using typename ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>::OvertSetInterfaceType;
+    using typename ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>::TimeType;
 
   public:
     //!@{
     //! \name Constructors and destructors
 
     //! \brief Construct from an evolver.
-    HybridReachabilityAnalyser(const HybridEvolverInterface& evolver);
+    HybridReachabilityAnalyser(const HybridContinuousTimeEvolverInterface<ValidatedTag>& evolver);
 
     //! \brief Make a dynamically-allocated copy.
     virtual HybridReachabilityAnalyser* clone() const;
@@ -157,7 +156,7 @@ class HybridReachabilityAnalyser
 //! \brief Configuration for a HybridReachabilityAnalyser, essentially for controlling the
 //!    accuracy of discretised evolution methods and reachability analysis.
 template<>
-class ReachabilityAnalyserConfiguration<HybridAutomatonInterface> : public ConfigurationInterface {
+class ReachabilityAnalyserConfiguration<ContinuousTimeHybridAutomatonInterface> : public ConfigurationInterface {
   public:
     //! \brief The unsigned integer type.
     typedef Nat UnsignedIntType;
@@ -165,16 +164,16 @@ class ReachabilityAnalyserConfiguration<HybridAutomatonInterface> : public Confi
     typedef ExactDouble RealType;
 
     //! \brief The real type.
-    typedef HybridAutomatonInterface::TimeType TimeType;
+    typedef ContinuousTimeHybridAutomatonInterface::TimeType TimeType;
 
     //! \brief Default constructor gives reasonable values.
-    ReachabilityAnalyserConfiguration(ReachabilityAnalyser<HybridAutomatonInterface>& analyser);
+    ReachabilityAnalyserConfiguration(ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>& analyser);
 
     virtual ~ReachabilityAnalyserConfiguration() = default;
 
   private:
     //! \brief Reference back to the main class, for consistency checking.
-    ReachabilityAnalyser<HybridAutomatonInterface>& _analyser;
+    ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>& _analyser;
 
     //! \brief The time after which infinite-time evolution routines
     //! may approximate computed sets on a grid.

@@ -31,15 +31,15 @@
 
 #include "analysis_paving_factory.hpp"
 #include "reasoning/hybrid_auxiliary_mapping.hpp"
-#include "system/hybrid_automaton_interface.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 
 namespace Ariadne {
 namespace {
 class OwnedSystemAuxiliarySpace : public HybridSpaceInterface {
-    std::shared_ptr<const HybridAutomatonInterface> _system;
+    std::shared_ptr<const ContinuousTimeHybridAutomatonInterface> _system;
 
   public:
-    explicit OwnedSystemAuxiliarySpace(std::shared_ptr<const HybridAutomatonInterface> system)
+    explicit OwnedSystemAuxiliarySpace(std::shared_ptr<const ContinuousTimeHybridAutomatonInterface> system)
         : _system(std::move(system)) {}
     OwnedSystemAuxiliarySpace* clone() const override { return new OwnedSystemAuxiliarySpace(*this); }
     Bool has_location(const DiscreteLocation& q) const override { return _system->has_mode(q); }
@@ -59,8 +59,8 @@ class OwnedSystemAuxiliarySpace : public HybridSpaceInterface {
     }
 };
 } // namespace
-HybridAuxiliaryMapping make_hybrid_auxiliary_mapping(const HybridAutomatonInterface& system) {
-    auto owned = std::shared_ptr<const HybridAutomatonInterface>(system.clone());
+HybridAuxiliaryMapping make_hybrid_auxiliary_mapping(const ContinuousTimeHybridAutomatonInterface& system) {
+    auto owned = std::shared_ptr<const ContinuousTimeHybridAutomatonInterface>(system.clone());
     HybridSpace auxiliary_space(new OwnedSystemAuxiliarySpace(owned));
     return HybridAuxiliaryMapping(auxiliary_space,
                                   [owned](const DiscreteLocation& q) {

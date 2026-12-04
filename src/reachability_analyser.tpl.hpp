@@ -68,7 +68,7 @@
 
 namespace Ariadne {
 
-class IteratedMap;
+class DifferenceAlgebraicEquation;
 
 OutputStream& operator<<(OutputStream& os, const ChainOverspillPolicy& policy);
 

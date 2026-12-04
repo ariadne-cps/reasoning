@@ -30,7 +30,7 @@
 #include <memory>
 
 #include "algebra/algebra.hpp"
-#include "evolution/iterated_map_evolver.hpp"
+#include "evolution/discrete_time_evolver.hpp"
 #include "evolution/orbit.hpp"
 #include "function/formula.hpp"
 #include "logging/logging.hpp"
@@ -40,7 +40,7 @@
 #include "paving/robdd_paving.hpp"
 #include "reasoning/reachability_analyser.hpp"
 #include "set/function_set.hpp"
-#include "system/iterated_map.hpp"
+#include "system/difference_algebraic_equation.hpp"
 
 #include "ariadne-testing.hpp"
 #include "expression-set/expression_set.hpp"
@@ -49,9 +49,9 @@ using namespace Ariadne;
 using namespace std;
 
 // Expose the protected helper so its behaviour can be verified directly.
-struct ExposedIteratedMapAnalyser : public ReachabilityAnalyser<IteratedMap> {
-    using ReachabilityAnalyser<IteratedMap>::ReachabilityAnalyser;
-    using ReachabilityAnalyser<IteratedMap>::_upper_reach;
+struct ExposedIteratedMapAnalyser : public ReachabilityAnalyser<DifferenceAlgebraicEquation> {
+    using ReachabilityAnalyser<DifferenceAlgebraicEquation>::ReachabilityAnalyser;
+    using ReachabilityAnalyser<DifferenceAlgebraicEquation>::_upper_reach;
 };
 
 // Restore the logging verbosity on destruction, so verbose diagnostics do
@@ -67,8 +67,8 @@ struct LogVerbosityScope {
 
 class TestIteratedMapReachability : public Ariadne::Testing::ContextFixture {
   public:
-    typedef IteratedMap SystemType;
-    typedef IteratedMapEvolver EvolverType;
+    typedef DifferenceAlgebraicEquation SystemType;
+    typedef DiscreteTimeEvolver<ValidatedTag> EvolverType;
     typedef SystemType::TimeType TimeType;
     typedef RealExpressionBoundedConstraintSet SymbolicSetType;
     typedef BoundedConstraintSet SetType;
@@ -352,7 +352,7 @@ class TestIteratedMapReachability : public Ariadne::Testing::ContextFixture {
         // The initial set is inside the safe set, but the expanding map makes
         // the reachable set leave it during the recurrent stages.
         RealVariable ex("x"), ey("y");
-        IteratedMap expanding({next(ex) = 2 * ex, next(ey) = 2 * ey});
+        DifferenceAlgebraicEquation expanding({next(ex) = 2 * ex, next(ey) = 2 * ey});
         EvolverType evolver(expanding);
         ExposedIteratedMapAnalyser escaping_analyser(evolver);
         escaping_analyser.configuration().set_maximum_grid_fineness(2);

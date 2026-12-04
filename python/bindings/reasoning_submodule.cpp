@@ -29,8 +29,8 @@
 #include <type_traits>
 
 #include "evolution/hybrid_bounded_constraint_set.hpp"
-#include "evolution/hybrid_evolver.hpp"
-#include "evolution/vector_field_evolver.hpp"
+#include "evolution/hybrid_continuous_time_validated_evolver.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "paving/augmented_paving.hpp"
 #include "pybind11.hpp"
 #include "reasoning/hybrid_augmented_paving_value.hpp"
@@ -38,7 +38,7 @@
 #include "reasoning/labelled_paving_value.hpp"
 #include "reasoning/neural_symbolic.hpp"
 #include "reasoning/reachability_analyser.hpp"
-#include "system/hybrid_automaton.hpp"
+#include "system/continuous_time_hybrid_automaton.hpp"
 
 #include "function-utilities.hpp"
 
@@ -212,8 +212,8 @@ Void export_hybrid_reasoning(pybind11::module& module) {
     export_safety_certificate<Analyser>(module, "HybridSafetyCertificate");
 
     pybind11::class_<Analyser> analyser_class(module, "HybridReachabilityAnalyser");
-    analyser_class.def(pybind11::init([](const GeneralHybridEvolver& evolver) {
-        return std::make_unique<Analyser>(static_cast<const HybridEvolverInterface&>(evolver));
+    analyser_class.def(pybind11::init([](const HybridContinuousTimeEvolver<ValidatedTag>& evolver) {
+        return std::make_unique<Analyser>(static_cast<const HybridContinuousTimeEvolverInterface<ValidatedTag>&>(evolver));
     }));
     analyser_class.def("configuration", [](Analyser& analyser) -> Configuration& { return analyser.configuration(); }, reference_internal);
 
@@ -291,5 +291,5 @@ void reasoning_submodule(pybind11::module& module) {
     export_augmented_paving(module);
     export_hybrid_reasoning(module);
     export_safety_certificate<ContinuousReachabilityAnalyser>(module, "SafetyCertificate");
-    export_reachability_analyser<ContinuousReachabilityAnalyser, VectorFieldEvolver>(module, "ContinuousReachabilityAnalyser");
+    export_reachability_analyser<ContinuousReachabilityAnalyser, ContinuousTimeEvolver<ValidatedTag>>(module, "ContinuousReachabilityAnalyser");
 }

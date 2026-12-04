@@ -36,9 +36,9 @@ int main() {
     RealVariable x("x");
     // Contract toward the centre of a grid cell so that the chain reach
     // stabilises quickly instead of continually adding neighbouring cells.
-    VectorField field(List<DottedRealAssignment>{dot(x) = 0.375_dec - x});
+    OrdinaryDifferentialAlgebraicEquation field(List<DottedRealAssignment>{dot(x) = 0.375_dec - x});
     GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-2_pr));
-    VectorFieldEvolver evolver(field, integrator);
+    ContinuousTimeEvolver<ValidatedTag> evolver(field, integrator);
 
     ContinuousReachabilityAnalyser analyser(evolver);
     analyser.configuration().set_maximum_grid_fineness(2);

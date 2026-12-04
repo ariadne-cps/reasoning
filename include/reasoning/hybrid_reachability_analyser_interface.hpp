@@ -33,11 +33,11 @@
 #include "hybrid/hybrid_set_interface.hpp"
 #include "logging/logging.hpp"
 #include "reasoning/reachability_analyser_interface.hpp"
-#include "system/hybrid_automaton_interface.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 
 namespace Ariadne {
 
-class HybridAutomatonInterface;
+class ContinuousTimeHybridAutomatonInterface;
 class AugmentedPaving;
 template<class T>
 class Hybrid;
@@ -46,9 +46,9 @@ class Hybrid;
 //! \ingroup HybridDynamicsSubModule
 //! \brief A class for performing reachability analysis on a hybrid system.
 class HybridReachabilityAnalyserInterface
-    : public virtual ReachabilityAnalyserInterface<HybridAutomatonInterface> {
+    : public virtual ReachabilityAnalyserInterface<ContinuousTimeHybridAutomatonInterface> {
   public:
-    typedef HybridAutomatonInterface SystemType;
+    typedef ContinuousTimeHybridAutomatonInterface SystemType;
     typedef SystemType::StateSpaceType StateSpaceType;
     typedef SystemType::TimeType TimeType;
     typedef EffectiveHybridOvertSetInterface OvertSetInterfaceType;
@@ -71,12 +71,12 @@ class HybridReachabilityAnalyserInterface
 //! \relates HybridReachabilityAnalyserInterface
 //! \brief Factory for hybrid reachability analyser interface classes.
 class HybridReachabilityAnalyserFactoryInterface
-    : public ReachabilityAnalyserFactoryInterface<HybridAutomatonInterface> {
+    : public ReachabilityAnalyserFactoryInterface<ContinuousTimeHybridAutomatonInterface> {
   public:
     //! \brief Create a copy of the factory.
     virtual HybridReachabilityAnalyserFactoryInterface* clone() const = 0;
     //! \brief Create a hybrid reachability analyser interface object around a \a system.
-    virtual HybridReachabilityAnalyserInterface* create(const HybridAutomatonInterface& system) const = 0;
+    virtual HybridReachabilityAnalyserInterface* create(const ContinuousTimeHybridAutomatonInterface& system) const = 0;
 };
 
 } // namespace Ariadne

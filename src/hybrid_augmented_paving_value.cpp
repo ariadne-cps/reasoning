@@ -36,18 +36,18 @@
 #include "geometry/box.hpp"
 #include "paving/binary_tree_paving.hpp"
 #include "reasoning/hybrid_auxiliary_mapping.hpp"
-#include "system/hybrid_automaton_interface.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 
 namespace Ariadne {
 
 HybridAugmentedPaving make_hybrid_augmented_paving(const Hybrid<Grid>& grids,
-                                                   const HybridAutomatonInterface& system) {
+                                                   const ContinuousTimeHybridAutomatonInterface& system) {
     return make_hybrid_augmented_paving(
         grids, system, [](const Grid& grid) { return Paving(new BinaryTreePaving(grid)); });
 }
 
 HybridAugmentedPaving make_hybrid_augmented_paving(const Hybrid<Grid>& grids,
-                                                   const HybridAutomatonInterface& system,
+                                                   const ContinuousTimeHybridAutomatonInterface& system,
                                                    std::function<Paving(const Grid&)> backend) {
     if (not backend)
         throw std::invalid_argument("Empty paving backend factory");

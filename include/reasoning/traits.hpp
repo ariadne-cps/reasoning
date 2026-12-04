@@ -54,7 +54,7 @@ struct AnalysisTraits;
 
 /** @brief Use labelled augmented paving values for iterated maps. */
 template<>
-struct AnalysisTraits<IteratedMap> {
+struct AnalysisTraits<DifferenceAlgebraicEquation> {
     using StorageType = LabelledValue<AugmentedPaving, std::pair<RealSpace, RealSpace>>;
     using GridType = LabelledValue<Grid>;
     using PavingType = Paving;
@@ -62,15 +62,7 @@ struct AnalysisTraits<IteratedMap> {
 
 /** @brief Use labelled augmented paving values for vector fields. */
 template<>
-struct AnalysisTraits<VectorField> {
-    using StorageType = LabelledValue<AugmentedPaving, std::pair<RealSpace, RealSpace>>;
-    using GridType = LabelledValue<Grid>;
-    using PavingType = Paving;
-};
-
-/** @brief Use labelled augmented paving values for differential inclusions. */
-template<>
-struct AnalysisTraits<DifferentialInclusion> {
+struct AnalysisTraits<ContinuousDynamics> {
     using StorageType = LabelledValue<AugmentedPaving, std::pair<RealSpace, RealSpace>>;
     using GridType = LabelledValue<Grid>;
     using PavingType = Paving;
@@ -78,7 +70,7 @@ struct AnalysisTraits<DifferentialInclusion> {
 
 /** @brief Use generic location-indexed augmented paving values for hybrid automata. */
 template<>
-struct AnalysisTraits<HybridAutomatonInterface> {
+struct AnalysisTraits<ContinuousTimeHybridAutomatonInterface> {
     using StorageType = Hybrid<AugmentedPaving>;
     using GridType = Hybrid<Grid>;
     using PavingType = Paving;

@@ -38,7 +38,7 @@
 
 #include "algebra/matrix.hpp"
 #include "algebra/vector.hpp"
-#include "evolution/hybrid_evolver.hpp"
+#include "evolution/hybrid_continuous_time_validated_evolver.hpp"
 #include "evolution/hybrid_orbit.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/hybrid_time.hpp"
@@ -52,7 +52,7 @@
 #include "reachability_analyser.tpl.hpp"
 #include "rendering/figure.hpp"
 #include "set/list_set.hpp"
-#include "system/hybrid_automaton_interface.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 #include "utility/exceptions.hpp"
 
 #include "equation-solving/equation_solver.hpp"
@@ -68,11 +68,11 @@ inline Natural compute_time_steps(HybridTime time, HybridTime lock_to_grid_time)
 
 namespace Ariadne {
 
-template class ReachabilityAnalyser<HybridAutomatonInterface>;
+template class ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>;
 
 HybridReachabilityAnalyser::
-    HybridReachabilityAnalyser(const HybridEvolverInterface& evolver)
-    : ReachabilityAnalyser<HybridAutomatonInterface>(evolver) {
+    HybridReachabilityAnalyser(const HybridContinuousTimeEvolverInterface<ValidatedTag>& evolver)
+    : ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>(evolver) {
 }
 
 HybridReachabilityAnalyser*
@@ -81,7 +81,7 @@ HybridReachabilityAnalyser*
     return new HybridReachabilityAnalyser(*this);
 }
 
-HybridReachabilityAnalyserConfiguration::ReachabilityAnalyserConfiguration(ReachabilityAnalyser<HybridAutomatonInterface>& analyser)
+HybridReachabilityAnalyserConfiguration::ReachabilityAnalyserConfiguration(ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>& analyser)
     : _analyser(analyser), _space(analyser.system().state_space()), _paver(new SubdivisionPaver()) {
     set_transient_time(0.0);
     set_transient_steps(0);
