@@ -30,6 +30,7 @@
 #define ARIADNE_REASONING_HYBRID_AUGMENTED_PAVING_VALUE_DRAWING_HPP
 
 #include "drawing/labelled_figure.hpp"
+#include "evolution/hybrid_drawable_interface.hpp"
 #include "paving/binary_tree_paving.hpp"
 #include "reasoning/hybrid_augmented_paving_value.hpp"
 #include "reasoning/paving_drawing.hpp"
@@ -54,6 +55,26 @@ inline Void draw(CanvasInterface& canvas, const Set<DiscreteLocation>& locations
         draw(canvas, projection, static_cast<const SubPavingInterface&>(slice));
     }
 }
+
+/** @brief Drawable snapshot of a generic hybrid augmented paving.
+ *  @details HybridFigure borrows its drawables; keep this adapter alive until
+ *  the figure has been rendered. The original paving may be changed or destroyed.
+ */
+class HybridAugmentedPavingValueDrawable final : public HybridDrawableInterface {
+  public:
+    /** @brief Construct an owning snapshot of the paving. */
+    explicit HybridAugmentedPavingValueDrawable(const HybridAugmentedPaving& paving)
+        : _paving(paving) {}
+
+    /** @brief Draw the snapshot for the selected locations and axes. */
+    Void draw(CanvasInterface& canvas, const Set<DiscreteLocation>& locations,
+              const Variables2d& axes) const override {
+        PavingDrawing::draw(canvas, locations, axes, _paving);
+    }
+
+  private:
+    HybridAugmentedPaving _paving;
+};
 
 } // namespace Ariadne::PavingDrawing
 

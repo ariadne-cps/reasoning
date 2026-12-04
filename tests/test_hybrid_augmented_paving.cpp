@@ -34,6 +34,7 @@
 #include "drawing/drawer_manager.hpp"
 #include "drawing/labelled_figure.hpp"
 #include "evolution/hybrid_bounded_constraint_set.hpp"
+#include "evolution/hybrid_graphics.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "function/function.hpp"
 #include "geometry/box.hpp"
@@ -216,6 +217,41 @@ class TestHybridAugmentedPaving : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(Ariadne::is_empty(storage));
     }
 
+    Void test_hybrid_augmented_paving_value_drawable() {
+        std::function<Paving(const Grid&)> tree_backend =
+            [](const Grid& selected) { return Paving(new BinaryTreePaving(selected)); };
+        HybridAugmentedPaving storage = make_value(tree_backend);
+        HybridBoundedConstraintSet initial(q, {0.9_dec <= x <= 1.1_dec, 0.9_dec <= y <= 1.1_dec});
+        Ariadne::adjoin_outer_approximation(storage, initial, 2u);
+
+        FlattenedPavingCanvas expected_canvas;
+        PavingDrawing::draw(expected_canvas, Set<DiscreteLocation>{q}, Variables2d(x, y), storage);
+        ARIADNE_TESTING_PROVE(expected_canvas.boundaries > 0u);
+
+        const PavingDrawing::HybridAugmentedPavingValueDrawable drawable(storage);
+        storage[q].state_paving().clear();
+        ARIADNE_TESTING_PROVE(Ariadne::is_empty(storage));
+
+        HybridFigure figure;
+        figure.set_axes(Axes2d(-2.0, x, 2.0, -2.0, y, 2.0));
+        figure.draw(drawable);
+
+        figure.set_locations(List<DiscreteLocation>{q});
+        FlattenedPavingCanvas selected_canvas;
+        figure._paint_all(selected_canvas);
+        ARIADNE_TESTING_EXPECT_EQUAL(selected_canvas.boundaries, expected_canvas.boundaries);
+
+        figure.set_locations(List<DiscreteLocation>{});
+        FlattenedPavingCanvas all_canvas;
+        figure._paint_all(all_canvas);
+        ARIADNE_TESTING_EXPECT_EQUAL(all_canvas.boundaries, expected_canvas.boundaries);
+
+        figure.set_locations(List<DiscreteLocation>{DiscreteLocation(1)});
+        FlattenedPavingCanvas excluded_canvas;
+        figure._paint_all(excluded_canvas);
+        ARIADNE_TESTING_EXPECT_EQUAL(excluded_canvas.boundaries, 0u);
+    }
+
     Void test_hybrid_augmented_paving_value_orbit() {
         std::function<Paving(const Grid&)> tree_backend =
             [](const Grid& selected) { return Paving(new BinaryTreePaving(selected)); };
@@ -284,6 +320,7 @@ int main(int argc, char** argv) {
 
     ARIADNE_TESTING_SUITE("test_hybrid_augmented_paving");
     ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_hybrid_augmented_paving_value_interface);
+    ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_hybrid_augmented_paving_value_drawable);
     ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_hybrid_augmented_paving_value_orbit);
     ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_owned_auxiliary_space_lifetime_and_identity);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
