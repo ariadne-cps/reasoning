@@ -34,7 +34,7 @@
 #include "drawing/labelled_figure.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/vector_field_evolver.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "function/formula.hpp"
 #include "function/taylor_function.hpp"
 #include "integration/integrator.hpp"
@@ -60,20 +60,20 @@ Colour bounding_box_colour(0.75, 0.75, 0.875);
 Colour safe_set_colour(0.50, 1.00, 0.50);
 
 // Expose the protected helper so its behaviour can be verified directly.
-struct ExposedVectorFieldAnalyser : public ReachabilityAnalyser<VectorField> {
-    using ReachabilityAnalyser<VectorField>::ReachabilityAnalyser;
-    using ReachabilityAnalyser<VectorField>::_upper_reach;
+struct ExposedVectorFieldAnalyser : public ReachabilityAnalyser<ContinuousDynamics> {
+    using ReachabilityAnalyser<ContinuousDynamics>::ReachabilityAnalyser;
+    using ReachabilityAnalyser<ContinuousDynamics>::_upper_reach;
 };
 
 class TestFiniteTimeReachability : public Ariadne::Testing::ContextFixture {
-    typedef VectorFieldEvolver EvolverType;
-    typedef EvolverType::SystemType SystemType;
+    typedef ContinuousTimeEvolver<ValidatedTag> EvolverType;
+    typedef OrdinaryDifferentialAlgebraicEquation SystemType;
     typedef SystemType::TimeType TimeType;
     typedef SystemType::StateSpaceType StateSpaceType;
     typedef EvolverType::EnclosureType EnclosureType;
     typedef RealExpressionBoundedConstraintSet SymbolicSetType;
     typedef BoundedConstraintSet SetType;
-    typedef ReachabilityAnalyser<SystemType> AnalyserType;
+    typedef ReachabilityAnalyser<ContinuousDynamics> AnalyserType;
     typedef AnalyserType::BoundingDomainType BoundingDomainType;
     typedef AnalyserType::StorageType StorageType;
 
@@ -210,7 +210,7 @@ class TestFiniteTimeReachability : public Ariadne::Testing::ContextFixture {
         // Print the configuration with no bounding domain set.
         ARIADNE_TESTING_NOTE(const_analyser.configuration());
         ARIADNE_TESTING_EXPECT_EQUAL(const_analyser.configuration().maximum_grid_fineness(), 3u);
-        ARIADNE_TESTING_NOTE(analyser.evolver().system());
+        ARIADNE_TESTING_NOTE(analyser.evolver().system().state_space());
         ARIADNE_TESTING_PROVE(analyser.system().state_space() == system.state_space());
 
         std::unique_ptr<AnalyserType> copy(analyser.clone());

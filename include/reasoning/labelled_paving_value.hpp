@@ -72,8 +72,16 @@ LabelledAugmentedPaving make_labelled_augmented_paving(const LabelledValue<Grid>
 /** @brief Attach a system's state/auxiliary coordinates and auxiliary mapping to a state paving. */
 template<class SYS>
 LabelledAugmentedPaving make_labelled_augmented_paving(Paving paving, const SYS& system) {
+    auto mapping = [&system]() {
+        if constexpr (requires { system.state_auxiliary_mapping(); })
+            return system.state_auxiliary_mapping();
+        else if constexpr (requires { system.auxiliary_function(); })
+            return system.auxiliary_function();
+        else
+            return system.auxiliary_mapping();
+    }();
     return make_labelled_augmented_paving(
-        AugmentedPaving(std::move(paving), system.auxiliary_mapping()),
+        AugmentedPaving(std::move(paving), mapping),
         system.state_space(), system.auxiliary_space());
 }
 

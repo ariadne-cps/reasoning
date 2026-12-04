@@ -37,7 +37,7 @@
 #include "drawing/labelled_figure.hpp"
 #include "drawing/labelled_graphics_interface.hpp"
 #include "evolution/hybrid_bounded_constraint_set.hpp"
-#include "evolution/hybrid_evolver.hpp"
+#include "evolution/hybrid_continuous_time_validated_evolver.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "evolution/hybrid_time.hpp"
 #include "evolution/orbit.hpp"
@@ -72,10 +72,10 @@ Colour initial_set_colour(0.75, 0.75, 1.00);
 Colour guard_set_colour(0.75, 0.75, 0.75);
 
 // Expose the protected helper so its behaviour can be verified directly.
-struct ExposedHybridAnalyser : public ReachabilityAnalyser<HybridAutomatonInterface> {
-    using ReachabilityAnalyser<HybridAutomatonInterface>::ReachabilityAnalyser;
-    using ReachabilityAnalyser<HybridAutomatonInterface>::_upper_reach;
-    using ReachabilityAnalyser<HybridAutomatonInterface>::_adjoin_upper_reach_evolve;
+struct ExposedHybridAnalyser : public ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface> {
+    using ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>::ReachabilityAnalyser;
+    using ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>::_upper_reach;
+    using ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>::_adjoin_upper_reach_evolve;
 };
 
 // Test evolution of realistic hybrid systems
@@ -83,8 +83,8 @@ class TestHybridReachability : public Ariadne::Testing::ContextFixture {
     shared_ptr<HybridReachabilityAnalyser> analyser;
 
   private:
-    Void _set_analyser(const HybridAutomatonInterface& system);
-    static HybridAutomaton _build_simple_system();
+    Void _set_analyser(const ContinuousTimeHybridAutomatonInterface& system);
+    static ContinuousTimeHybridAutomaton _build_simple_system();
     static HybridBoundedConstraintSet _initial_set(const DiscreteLocation& q);
 
   public:
@@ -100,8 +100,8 @@ class TestHybridReachability : public Ariadne::Testing::ContextFixture {
     Void test_selected_robdd_backend();
 };
 
-HybridAutomaton TestHybridReachability::_build_simple_system() {
-    HybridAutomaton system;
+ContinuousTimeHybridAutomaton TestHybridReachability::_build_simple_system() {
+    ContinuousTimeHybridAutomaton system;
     DiscreteLocation q;
     RealVariable x("x");
     system.new_mode(q, {dot(x) = -x});
@@ -113,8 +113,8 @@ HybridBoundedConstraintSet TestHybridReachability::_initial_set(const DiscreteLo
     return HybridBoundedConstraintSet(q, {0.9_dec <= x <= 1.1_dec});
 }
 
-Void TestHybridReachability::_set_analyser(const HybridAutomatonInterface& system) {
-    GeneralHybridEvolver evolver(system);
+Void TestHybridReachability::_set_analyser(const ContinuousTimeHybridAutomatonInterface& system) {
+    HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
     evolver.set_integrator(TaylorPicardIntegrator(StepMaximumError(1e-5)));
     evolver.configuration().set_maximum_step_size(0.25);
     evolver.configuration().set_maximum_enclosure_radius(0.125);
@@ -126,7 +126,7 @@ Void TestHybridReachability::_set_analyser(const HybridAutomatonInterface& syste
 }
 
 Void TestHybridReachability::test_bouncing_ball() {
-    HybridAutomaton bouncing_ball;
+    ContinuousTimeHybridAutomaton bouncing_ball;
     Real one(1);
     DiscreteLocation q;
     DiscreteEvent e("e");
@@ -156,14 +156,14 @@ Void TestHybridReachability::test_bouncing_ball() {
 }
 
 Void TestHybridReachability::test_analyser_configuration() {
-    HybridAutomaton system = _build_simple_system();
+    ContinuousTimeHybridAutomaton system = _build_simple_system();
     DiscreteLocation q;
     RealVariable x("x");
     DiscreteEvent e("e");
     this->_set_analyser(system);
 
     auto& config = analyser->configuration();
-    const ReachabilityAnalyser<HybridAutomatonInterface>& const_analyser = *analyser;
+    const ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>& const_analyser = *analyser;
 
     config.set_lock_to_grid_events(Set<DiscreteEvent>{e});
     ARIADNE_TESTING_EXPECT_EQUAL(const_analyser.configuration().lock_to_grid_events().size(), 1u);
@@ -178,7 +178,7 @@ Void TestHybridReachability::test_analyser_configuration() {
     ARIADNE_TESTING_NOTE(config);
 
     // A grid on a different hybrid space is rejected.
-    HybridAutomaton other_system;
+    ContinuousTimeHybridAutomaton other_system;
     DiscreteLocation other_q;
     RealVariable u("u");
     other_system.new_mode(other_q, {dot(u) = -u});
@@ -224,7 +224,7 @@ Void TestHybridReachability::test_analyser_configuration() {
 }
 
 Void TestHybridReachability::test_lower_reachability() {
-    HybridAutomaton system = _build_simple_system();
+    ContinuousTimeHybridAutomaton system = _build_simple_system();
     DiscreteLocation q;
     this->_set_analyser(system);
     auto initial = this->_initial_set(q);
@@ -263,7 +263,7 @@ Void TestHybridReachability::test_lower_reachability() {
 }
 
 Void TestHybridReachability::test_upper_reachability() {
-    HybridAutomaton system = _build_simple_system();
+    ContinuousTimeHybridAutomaton system = _build_simple_system();
     DiscreteLocation q;
     this->_set_analyser(system);
     auto initial = this->_initial_set(q);
@@ -284,7 +284,7 @@ Void TestHybridReachability::test_upper_reachability() {
 }
 
 Void TestHybridReachability::test_outer_chain_reach() {
-    HybridAutomaton system = _build_simple_system();
+    ContinuousTimeHybridAutomaton system = _build_simple_system();
     DiscreteLocation q;
     this->_set_analyser(system);
     auto initial = this->_initial_set(q);
@@ -310,7 +310,7 @@ Void TestHybridReachability::test_outer_chain_reach() {
 }
 
 Void TestHybridReachability::test_verify_safety() {
-    HybridAutomaton system = _build_simple_system();
+    ContinuousTimeHybridAutomaton system = _build_simple_system();
     DiscreteLocation q;
     RealVariable x("x");
     this->_set_analyser(system);
@@ -344,9 +344,9 @@ Void TestHybridReachability::test_verify_safety() {
 }
 
 Void TestHybridReachability::test_selected_robdd_backend() {
-    HybridAutomaton system = _build_simple_system();
+    ContinuousTimeHybridAutomaton system = _build_simple_system();
     DiscreteLocation q;
-    GeneralHybridEvolver evolver(system);
+    HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
     evolver.set_integrator(TaylorPicardIntegrator(StepMaximumError(1e-5)));
     ExposedHybridAnalyser exposed_analyser(evolver);
     exposed_analyser.configuration().set_maximum_grid_fineness(1u);
@@ -404,9 +404,9 @@ Void TestHybridReachability::test_parallel_upper_reach_evolve() {
     if (threads.maximum_concurrency() < 2u)
         return;
 
-    HybridAutomaton system = _build_simple_system();
+    ContinuousTimeHybridAutomaton system = _build_simple_system();
     DiscreteLocation q;
-    GeneralHybridEvolver evolver(system);
+    HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
     evolver.set_integrator(TaylorPicardIntegrator(StepMaximumError(1e-5)));
     ExposedHybridAnalyser exposed_analyser(evolver);
     const Hybrid<Grid>& grids = exposed_analyser.configuration().grid();
@@ -457,10 +457,10 @@ Void TestHybridReachability::test_parallel_upper_reach_evolve() {
 }
 
 Void TestHybridReachability::test_upper_reach_helper() {
-    HybridAutomaton system = _build_simple_system();
+    ContinuousTimeHybridAutomaton system = _build_simple_system();
     DiscreteLocation q;
     auto initial = this->_initial_set(q);
-    GeneralHybridEvolver evolver(system);
+    HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
     evolver.set_integrator(TaylorPicardIntegrator(StepMaximumError(1e-5)));
     ExposedHybridAnalyser exposed_analyser(evolver);
     exposed_analyser.configuration().set_maximum_grid_fineness(2);
@@ -472,7 +472,7 @@ Void TestHybridReachability::test_upper_reach_helper() {
     ARIADNE_TESTING_PROVE(upper.size() > 0u);
 
     // clone() on the base class (not the HybridReachabilityAnalyser override).
-    std::unique_ptr<ReachabilityAnalyser<HybridAutomatonInterface>> base_copy(exposed_analyser.clone());
+    std::unique_ptr<ReachabilityAnalyser<ContinuousTimeHybridAutomatonInterface>> base_copy(exposed_analyser.clone());
     ARIADNE_TESTING_PROVE(base_copy.get() != nullptr);
 }
 

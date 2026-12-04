@@ -13,8 +13,9 @@ from pyariadne_reasoning import (
     RealSpace,
     RealVariable,
     RealVariableInterval,
-    VectorField,
-    VectorFieldEvolver,
+    OrdinaryDifferentialAlgebraicEquation,
+    ContinuousTimeEvolver,
+    ValidatedTag,
     dot,
 )
 
@@ -28,9 +29,9 @@ def verify_contracting_system_safety():
     x = RealVariable("x")
 
     # Dynamics: x' = 3/8 - x; all trajectories converge to x = 3/8.
-    field = VectorField([dot(x) << (exact_real(3, 8) - x)])
+    field = OrdinaryDifferentialAlgebraicEquation([dot(x) << (exact_real(3, 8) - x)])
     integrator = GradedTaylorSeriesIntegrator(1e-2)
-    evolver = VectorFieldEvolver(field, integrator)
+    evolver = ContinuousTimeEvolver[ValidatedTag](field, integrator)
 
     analyser = ContinuousReachabilityAnalyser(evolver)
     analyser.configuration().set_maximum_grid_fineness(2)

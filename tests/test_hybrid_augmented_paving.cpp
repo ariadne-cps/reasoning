@@ -68,7 +68,7 @@ class TestHybridAugmentedPaving : public Ariadne::Testing::ContextFixture {
     RealVariable x;
     RealVariable y;
     DiscreteLocation q;
-    HybridAutomaton system;
+    ContinuousTimeHybridAutomaton system;
 
     static Hybrid<Scalings> unit_scalings(const HybridSpace& space) {
         return Hybrid<Scalings>(space, [](const DiscreteLocation&, const RealSpace&) {
@@ -256,7 +256,7 @@ class TestHybridAugmentedPaving : public Ariadne::Testing::ContextFixture {
 
     Void test_owned_auxiliary_space_lifetime_and_identity() {
         auto mapping = [&]() {
-            HybridAutomaton temporary("temporary");
+            ContinuousTimeHybridAutomaton temporary("temporary");
             temporary.new_mode(q, {dot(x) = -x, dot(y) = -y});
             return make_hybrid_auxiliary_mapping(temporary);
         }();

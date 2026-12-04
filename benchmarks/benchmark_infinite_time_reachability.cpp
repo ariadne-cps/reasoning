@@ -39,7 +39,7 @@
 #include "algebra/algebra.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/vector_field_evolver.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "function/formula.hpp"
 #include "function/taylor_function.hpp"
 #include "integration/integrator.hpp"
@@ -57,9 +57,9 @@ using namespace Ariadne;
 namespace Bench = Ariadne::Benchmarking;
 
 namespace {
-using Evolver = VectorFieldEvolver;
-using System = Evolver::SystemType;
-using Analyser = ReachabilityAnalyser<System>;
+using Evolver = ContinuousTimeEvolver<ValidatedTag>;
+using System = OrdinaryDifferentialAlgebraicEquation;
+using Analyser = ReachabilityAnalyser<ContinuousDynamics>;
 using Storage = Analyser::StorageType;
 using BoundingDomain = Analyser::BoundingDomainType;
 

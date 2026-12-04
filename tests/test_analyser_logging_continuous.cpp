@@ -41,14 +41,14 @@ class TestAnalyserLoggingContinuous : public TestAnalyserLoggingBase {
         BoundedConstraintSet safe(RealBox({
             {-4, 4}
         }));
-        VectorField system(List<DottedRealAssignment>{dot(x) = -x});
+        OrdinaryDifferentialAlgebraicEquation system(List<DottedRealAssignment>{dot(x) = -x});
         GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-3_pr));
-        VectorFieldEvolver evolver(system, integrator);
-        LoggingAnalyser<VectorField> continuous(evolver);
+        ContinuousTimeEvolver<ValidatedTag> evolver(system, integrator);
+        LoggingAnalyser<ContinuousDynamics> continuous(evolver);
         check(continuous, initial, safe, Real(1 / 16_q));
-        IteratedMap map(List<PrimedRealAssignment>{next(x) = x / 2});
-        IteratedMapEvolver map_evolver(map);
-        LoggingAnalyser<IteratedMap> discrete(map_evolver);
+        DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x / 2});
+        DiscreteTimeEvolver<ValidatedTag> map_evolver(map);
+        LoggingAnalyser<DifferenceAlgebraicEquation> discrete(map_evolver);
         check(discrete, initial, safe, Integer(1));
     }
 };

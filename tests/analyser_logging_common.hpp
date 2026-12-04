@@ -68,7 +68,7 @@ class TestAnalyserLoggingBase : public Testing::ContextFixture {
         config.set_maximum_grid_extent(0u);
         config.set_maximum_grid_fineness(0u);
         config.set_outer_overspill_policy(ChainOverspillPolicy::IGNORE);
-        if constexpr (std::is_same_v<SYS, HybridAutomatonInterface>) {
+        if constexpr (std::is_same_v<SYS, ContinuousTimeHybridAutomatonInterface>) {
             config.set_lock_to_grid_time(horizon.continuous_time().get_d());
             config.set_transient_time(horizon.continuous_time().get_d());
         } else {
@@ -88,7 +88,7 @@ class TestAnalyserLoggingBase : public Testing::ContextFixture {
         auto upper_pair = analyser.upper_reach_evolve(initial, horizon);
         ARIADNE_TESTING_PROVE(not storage_is_empty<SYS>(upper_pair.second));
         // Repeat with a positive remainder while diagnostics are enabled.
-        if constexpr (std::is_same_v<SYS, HybridAutomatonInterface>)
+        if constexpr (std::is_same_v<SYS, ContinuousTimeHybridAutomatonInterface>)
             config.set_lock_to_grid_time(2.0 * horizon.continuous_time().get_d());
         else
             config.set_lock_to_grid_time(Natural(2u) * horizon);
@@ -96,7 +96,7 @@ class TestAnalyserLoggingBase : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(not storage_is_empty<SYS>(analyser.upper_reach(initial, horizon)));
         auto remainder_pair = analyser.upper_reach_evolve(initial, horizon);
         ARIADNE_TESTING_PROVE(not storage_is_empty<SYS>(remainder_pair.second));
-        if constexpr (std::is_same_v<SYS, HybridAutomatonInterface>)
+        if constexpr (std::is_same_v<SYS, ContinuousTimeHybridAutomatonInterface>)
             config.set_lock_to_grid_time(horizon.continuous_time().get_d());
         else
             config.set_lock_to_grid_time(horizon);
@@ -108,7 +108,7 @@ class TestAnalyserLoggingBase : public Testing::ContextFixture {
         // Exercise progress diagnostics in both scheduler arms, including
         // the lane-local orbit messages and final publication summaries.
         auto input = analyser.storage();
-        if constexpr (std::is_same_v<SYS, HybridAutomatonInterface>) {
+        if constexpr (std::is_same_v<SYS, ContinuousTimeHybridAutomatonInterface>) {
             DiscreteLocation q;
             Hybrid<Grid> materialized_grids = analyser.configuration().grid();
             GridCell root(materialized_grids[q], 0u, BinaryWord{});

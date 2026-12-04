@@ -34,7 +34,7 @@
 #include "drawing/labelled_figure.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/vector_field_evolver.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "function/formula.hpp"
 #include "function/taylor_function.hpp"
 #include "integration/integrator.hpp"
@@ -50,14 +50,14 @@ using namespace std;
 using namespace Ariadne;
 
 class TestVerifySafety : public Ariadne::Testing::ContextFixture {
-    typedef VectorFieldEvolver EvolverType;
-    typedef EvolverType::SystemType SystemType;
+    typedef ContinuousTimeEvolver<ValidatedTag> EvolverType;
+    typedef OrdinaryDifferentialAlgebraicEquation SystemType;
     typedef SystemType::TimeType TimeType;
     typedef SystemType::StateSpaceType StateSpaceType;
     typedef EvolverType::EnclosureType EnclosureType;
     typedef RealExpressionBoundedConstraintSet SymbolicSetType;
     typedef BoundedConstraintSet SetType;
-    typedef ReachabilityAnalyser<SystemType> AnalyserType;
+    typedef ReachabilityAnalyser<ContinuousDynamics> AnalyserType;
     typedef AnalyserType::BoundingDomainType BoundingDomainType;
     typedef AnalyserType::StorageType StorageType;
 

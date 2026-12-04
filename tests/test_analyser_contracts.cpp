@@ -87,22 +87,22 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         };
 
         RealVariable x("x");
-        VectorField flow(List<DottedRealAssignment>{dot(x) = -x});
+        OrdinaryDifferentialAlgebraicEquation flow(List<DottedRealAssignment>{dot(x) = -x});
         GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-3_pr));
-        VectorFieldEvolver flow_evolver(flow, integrator);
-        ContractAnalyser<VectorField> continuous(flow_evolver);
+        ContinuousTimeEvolver<ValidatedTag> flow_evolver(flow, integrator);
+        ContractAnalyser<ContinuousDynamics> continuous(flow_evolver);
         check(continuous);
 
-        IteratedMap map(List<PrimedRealAssignment>{next(x) = x / 2});
-        IteratedMapEvolver map_evolver(map);
-        ContractAnalyser<IteratedMap> discrete(map_evolver);
+        DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x / 2});
+        DiscreteTimeEvolver<ValidatedTag> map_evolver(map);
+        ContractAnalyser<DifferenceAlgebraicEquation> discrete(map_evolver);
         check(discrete);
 
         DiscreteLocation q;
-        HybridAutomaton system;
+        ContinuousTimeHybridAutomaton system;
         system.new_mode(q, {dot(x) = -x});
-        GeneralHybridEvolver hybrid_evolver(system);
-        ContractAnalyser<HybridAutomatonInterface> hybrid(hybrid_evolver);
+        HybridContinuousTimeEvolver<ValidatedTag> hybrid_evolver(system);
+        ContractAnalyser<ContinuousTimeHybridAutomatonInterface> hybrid(hybrid_evolver);
         check(hybrid);
     }
 
@@ -114,27 +114,27 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         BoundedConstraintSet safe(RealBox({
             {-2, 0}
         }));
-        VectorField system(List<DottedRealAssignment>{dot(x) = 1});
+        OrdinaryDifferentialAlgebraicEquation system(List<DottedRealAssignment>{dot(x) = 1});
         GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-3_pr));
-        VectorFieldEvolver evolver(system, integrator);
-        ContractAnalyser<VectorField> continuous(evolver);
-        continuous.configuration().set_bounding_domain(ContractAnalyser<VectorField>::BoundingDomainType({
+        ContinuousTimeEvolver<ValidatedTag> evolver(system, integrator);
+        ContractAnalyser<ContinuousDynamics> continuous(evolver);
+        continuous.configuration().set_bounding_domain(ContractAnalyser<ContinuousDynamics>::BoundingDomainType({
             {-4, 4}
         }));
         check_safety_escape(continuous, initial, safe);
-        IteratedMap map(List<PrimedRealAssignment>{next(x) = x + 1});
-        IteratedMapEvolver map_evolver(map);
-        ContractAnalyser<IteratedMap> discrete(map_evolver);
-        discrete.configuration().set_bounding_domain(ContractAnalyser<IteratedMap>::BoundingDomainType({
+        DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x + 1});
+        DiscreteTimeEvolver<ValidatedTag> map_evolver(map);
+        ContractAnalyser<DifferenceAlgebraicEquation> discrete(map_evolver);
+        discrete.configuration().set_bounding_domain(ContractAnalyser<DifferenceAlgebraicEquation>::BoundingDomainType({
             {-4, 4}
         }));
         check_safety_escape(discrete, initial, safe);
 
         DiscreteLocation q;
-        HybridAutomaton hybrid;
+        ContinuousTimeHybridAutomaton hybrid;
         hybrid.new_mode(q, {dot(x) = 1});
-        GeneralHybridEvolver hybrid_evolver(hybrid);
-        ContractAnalyser<HybridAutomatonInterface> analyser(hybrid_evolver);
+        HybridContinuousTimeEvolver<ValidatedTag> hybrid_evolver(hybrid);
+        ContractAnalyser<ContinuousTimeHybridAutomatonInterface> analyser(hybrid_evolver);
         HybridExactBoxes bounding;
         bounding.insert(q, hybrid.continuous_state_space(q), ExactBoxType({
                                                                  {-4, 4}
@@ -162,7 +162,7 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         typename ContractAnalyser<SYS>::TimeType exact) {
         using AnalyserTime = typename ContractAnalyser<SYS>::TimeType;
         analyser.configuration().set_maximum_grid_fineness(0u);
-        if constexpr (std::is_same_v<SYS, HybridAutomatonInterface>)
+        if constexpr (std::is_same_v<SYS, ContinuousTimeHybridAutomatonInterface>)
             analyser.configuration().set_lock_to_grid_time(exact.continuous_time().get_d());
         else
             analyser.configuration().set_lock_to_grid_time(exact);
@@ -198,10 +198,10 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         BoundedConstraintSet far_safe(RealBox({
             {4, 5}
         }));
-        VectorField flow(List<DottedRealAssignment>{dot(x) = 0});
+        OrdinaryDifferentialAlgebraicEquation flow(List<DottedRealAssignment>{dot(x) = 0});
         GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-3_pr));
-        VectorFieldEvolver flow_evolver(flow, integrator);
-        ContractAnalyser<VectorField> continuous(flow_evolver);
+        ContinuousTimeEvolver<ValidatedTag> flow_evolver(flow, integrator);
+        ContractAnalyser<ContinuousDynamics> continuous(flow_evolver);
         check_finite_times(continuous, initial, empty, far_safe, Real(1 / 8_q), Real(1 / 4_q));
         continuous.configuration().set_transient_time(Real(1 / 8_q));
         continuous.configuration().set_maximum_grid_extent(0u);
@@ -209,19 +209,19 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(not is_empty(continuous.lower_reach(initial)));
         ARIADNE_TESTING_PROVE(not is_empty(continuous.outer_chain_reach(initial)));
 
-        IteratedMap map(List<PrimedRealAssignment>{next(x) = x / 2});
-        IteratedMapEvolver map_evolver(map);
-        ContractAnalyser<IteratedMap> discrete(map_evolver);
+        DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x / 2});
+        DiscreteTimeEvolver<ValidatedTag> map_evolver(map);
+        ContractAnalyser<DifferenceAlgebraicEquation> discrete(map_evolver);
         check_finite_times(discrete, initial, empty, far_safe, Integer(1), Integer(2));
     }
 
     Void test_hybrid_time_boundaries() {
         RealVariable x("x");
         DiscreteLocation q;
-        HybridAutomaton system;
+        ContinuousTimeHybridAutomaton system;
         system.new_mode(q, {dot(x) = 0});
-        GeneralHybridEvolver evolver(system);
-        ContractAnalyser<HybridAutomatonInterface> analyser(evolver);
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+        ContractAnalyser<ContinuousTimeHybridAutomatonInterface> analyser(evolver);
         HybridBoundedConstraintSet initial(q, {0.25_dec <= x <= 0.5_dec});
         HybridBoundedConstraintSet empty(q, {0 <= x <= 1}, {x >= 2});
         HybridBoundedConstraintSet far_safe(q, {4 <= x <= 5});
@@ -240,7 +240,7 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         auto empty = analyser.storage();
         Grid grid(1u);
         GridCell root(grid, 0u, BinaryWord{});
-        if constexpr (std::is_same_v<SYS, HybridAutomatonInterface>) {
+        if constexpr (std::is_same_v<SYS, ContinuousTimeHybridAutomatonInterface>) {
             DiscreteLocation q;
             input[q].state_paving().adjoin(root);
             bounding[q].state_paving().adjoin(root.split(false));
@@ -267,26 +267,40 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         }
     }
 
+    Void test_continuous_auxiliary_mapping() {
+        RealVariable x("x"), y("y");
+        OrdinaryDifferentialAlgebraicEquation flow(
+            List<DottedRealAssignment>{dot(x) = -x}, List<RealAssignment>{let(y) = 2 * x});
+        GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-3_pr));
+        ContinuousTimeEvolver<ValidatedTag> evolver(flow, integrator);
+        ContractAnalyser<ContinuousDynamics> analyser(evolver);
+        const auto storage = make_labelled_augmented_paving(analyser.configuration().grid(), analyser.system());
+        ARIADNE_TESTING_PROVE(state_space(storage) == RealSpace({x}));
+        ARIADNE_TESTING_PROVE(auxiliary_space(storage) == RealSpace({y}));
+        ARIADNE_TESTING_EXPECT_EQUAL(storage.value().auxiliary_mapping().argument_size(), 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(storage.value().auxiliary_mapping().result_size(), 1u);
+    }
+
     Void test_continuous_and_discrete_restriction() {
         RealVariable x("x");
-        VectorField flow(List<DottedRealAssignment>{dot(x) = -x});
+        OrdinaryDifferentialAlgebraicEquation flow(List<DottedRealAssignment>{dot(x) = -x});
         GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-3_pr));
-        VectorFieldEvolver flow_evolver(flow, integrator);
-        ContractAnalyser<VectorField> continuous(flow_evolver);
+        ContinuousTimeEvolver<ValidatedTag> flow_evolver(flow, integrator);
+        ContractAnalyser<ContinuousDynamics> continuous(flow_evolver);
         check(continuous);
-        IteratedMap map(List<PrimedRealAssignment>{next(x) = x / 2});
-        IteratedMapEvolver map_evolver(map);
-        ContractAnalyser<IteratedMap> discrete(map_evolver);
+        DifferenceAlgebraicEquation map(List<PrimedRealAssignment>{next(x) = x / 2});
+        DiscreteTimeEvolver<ValidatedTag> map_evolver(map);
+        ContractAnalyser<DifferenceAlgebraicEquation> discrete(map_evolver);
         check(discrete);
     }
 
     Void test_hybrid_restriction() {
         RealVariable x("x");
         DiscreteLocation q;
-        HybridAutomaton system;
+        ContinuousTimeHybridAutomaton system;
         system.new_mode(q, {dot(x) = -x});
-        GeneralHybridEvolver evolver(system);
-        ContractAnalyser<HybridAutomatonInterface> analyser(evolver);
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+        ContractAnalyser<ContinuousTimeHybridAutomatonInterface> analyser(evolver);
         check(analyser);
     }
 };
@@ -296,6 +310,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestAnalyserContracts, test_whole_steps_never_round_past_target);
     ARIADNE_TESTING_ADD_TEST(TestAnalyserContracts, test_default_subdivision_paver);
     ARIADNE_TESTING_ADD_TEST(TestAnalyserContracts, test_safety_becomes_unknown_after_initial_containment);
+    ARIADNE_TESTING_ADD_TEST(TestAnalyserContracts, test_continuous_auxiliary_mapping);
     ARIADNE_TESTING_ADD_TEST(TestAnalyserContracts, test_continuous_and_discrete_restriction);
     ARIADNE_TESTING_ADD_TEST(TestAnalyserContracts, test_hybrid_restriction);
     ARIADNE_TESTING_ADD_TEST(TestAnalyserContracts, test_continuous_and_discrete_time_boundaries);

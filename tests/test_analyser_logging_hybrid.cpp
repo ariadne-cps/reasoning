@@ -36,10 +36,10 @@ class TestAnalyserLoggingHybrid : public TestAnalyserLoggingBase {
     void test_hybrid_diagnostics() {
         RealVariable x("x");
         DiscreteLocation q;
-        HybridAutomaton system;
+        ContinuousTimeHybridAutomaton system;
         system.new_mode(q, {dot(x) = -x});
-        GeneralHybridEvolver evolver(system);
-        LoggingAnalyser<HybridAutomatonInterface> analyser(evolver);
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+        LoggingAnalyser<ContinuousTimeHybridAutomatonInterface> analyser(evolver);
         check(analyser, HybridBoundedConstraintSet(q, {0.25_dec <= x <= 0.5_dec}),
               HybridBoundedConstraintSet(q, {-4 <= x <= 4}), HybridTime(Real(1 / 16_q), Integer(1)));
     }

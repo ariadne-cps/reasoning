@@ -36,7 +36,8 @@
 
 #include "evolution/configuration_interface.hpp"
 #include "evolution/enclosure.hpp"
-#include "evolution/vector_field_evolver.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
+#include "evolution/discrete_time_evolver.hpp"
 #include "geometry/set.hpp"
 #include "logging/logging.hpp"
 #include "paving/binary_tree_paving.hpp"
@@ -50,7 +51,7 @@
 
 namespace Ariadne {
 
-class HybridAutomatonInterface;
+class ContinuousTimeHybridAutomatonInterface;
 
 template<class ES>
 class Orbit;
@@ -76,7 +77,7 @@ enum class ChainOverspillPolicy : std::uint8_t { IGNORE,
                                                  WARNING,
                                                  ERROR };
 
-using ContinuousReachabilityAnalyser = ReachabilityAnalyser<VectorField>;
+using ContinuousReachabilityAnalyser = ReachabilityAnalyser<ContinuousDynamics>;
 
 template<>
 struct SafetyCertificate<EuclideanSpace> {

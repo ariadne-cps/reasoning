@@ -77,7 +77,7 @@ Bool subset(const Hybrid<Paving>& left, const Hybrid<Paving>& right);
 /** @brief Check set intersection without materializing either family. */
 Bool intersect(const Hybrid<Paving>& left, const Hybrid<Paving>& right);
 
-class HybridAutomatonInterface;
+class ContinuousTimeHybridAutomatonInterface;
 
 /** @brief Extend the materialized hybrid state pavings with auxiliary variables.
  *  @details The generic storage does not own a scaling policy or a paving
@@ -90,7 +90,7 @@ Hybrid<Paving> extend_auxiliary(
     const Hybrid<Paving>& state_pavings,
     Hybrid<Scalings> scalings,
     std::function<Paving(const Grid&)> backend,
-    const HybridAutomatonInterface& automaton);
+    const ContinuousTimeHybridAutomatonInterface& automaton);
 
 /** @brief Adjoin the per-location lower approximation of a hybrid overt set.
  *  @details Mirrors legacy HybridPaving::adjoin_lower_approximation: locations

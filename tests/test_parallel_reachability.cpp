@@ -34,9 +34,9 @@
 #include <utility>
 
 #include "evolution/enclosure.hpp"
-#include "evolution/iterated_map_evolver.hpp"
+#include "evolution/discrete_time_evolver.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/vector_field_evolver.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "integration/integrator.hpp"
 #include "logging/test_runner.hpp"
 #include "parallel_reachability.hpp"
@@ -51,14 +51,14 @@ using namespace Ariadne;
 
 namespace {
 
-struct ExposedAnalyser : ReachabilityAnalyser<VectorField> {
-    using ReachabilityAnalyser<VectorField>::ReachabilityAnalyser;
-    using ReachabilityAnalyser<VectorField>::_adjoin_upper_reach_evolve;
+struct ExposedAnalyser : ReachabilityAnalyser<ContinuousDynamics> {
+    using ReachabilityAnalyser<ContinuousDynamics>::ReachabilityAnalyser;
+    using ReachabilityAnalyser<ContinuousDynamics>::_adjoin_upper_reach_evolve;
 };
 
-struct ExposedMapAnalyser : ReachabilityAnalyser<IteratedMap> {
-    using ReachabilityAnalyser<IteratedMap>::ReachabilityAnalyser;
-    using ReachabilityAnalyser<IteratedMap>::_adjoin_upper_reach_evolve;
+struct ExposedMapAnalyser : ReachabilityAnalyser<DifferenceAlgebraicEquation> {
+    using ReachabilityAnalyser<DifferenceAlgebraicEquation>::ReachabilityAnalyser;
+    using ReachabilityAnalyser<DifferenceAlgebraicEquation>::_adjoin_upper_reach_evolve;
 };
 
 struct RestoreConcurrency {
@@ -80,8 +80,8 @@ class TestParallelReachability : public Testing::ContextFixture {
         auto& threads = ThreadManager::instance();
         RestoreConcurrency restore{threads, threads.concurrency()};
         RealVariable x("x");
-        IteratedMap system(List<PrimedRealAssignment>{next(x) = x / 2});
-        IteratedMapEvolver evolver(system);
+        DifferenceAlgebraicEquation system(List<PrimedRealAssignment>{next(x) = x / 2});
+        DiscreteTimeEvolver<ValidatedTag> evolver(system);
         ExposedMapAnalyser analyser(evolver);
         Grid grid(1u);
         GridCell root(grid, 2u, BinaryWord{});
@@ -147,9 +147,9 @@ class TestParallelReachability : public Testing::ContextFixture {
             return;
 
         RealVariable x("x"), y("y");
-        VectorField system({dot(x) = -x, dot(y) = -y});
+        OrdinaryDifferentialAlgebraicEquation system({dot(x) = -x, dot(y) = -y});
         GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-2_pr));
-        VectorFieldEvolver evolver(system, integrator);
+        ContinuousTimeEvolver<ValidatedTag> evolver(system, integrator);
         ExposedAnalyser analyser(evolver);
         Grid grid(2u);
         GridCell root(grid, 0u, BinaryWord{});

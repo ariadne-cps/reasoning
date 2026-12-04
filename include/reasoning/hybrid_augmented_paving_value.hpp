@@ -37,11 +37,11 @@
 
 namespace Ariadne {
 
-class HybridAutomatonInterface;
+class ContinuousTimeHybridAutomatonInterface;
 class HybridAuxiliaryMapping;
 
 /** @brief Adapt an automaton into a lazy, location-indexed auxiliary mapping. */
-HybridAuxiliaryMapping make_hybrid_auxiliary_mapping(const HybridAutomatonInterface& system);
+HybridAuxiliaryMapping make_hybrid_auxiliary_mapping(const ContinuousTimeHybridAutomatonInterface& system);
 
 /** @brief Owning location-indexed family of augmented pavings. */
 using HybridAugmentedPaving = Hybrid<AugmentedPaving>;
@@ -50,13 +50,13 @@ using HybridAugmentedPaving = Hybrid<AugmentedPaving>;
  *  using the automaton's auxiliary mapping and a binary-tree backend.
  */
 HybridAugmentedPaving make_hybrid_augmented_paving(const Hybrid<Grid>& grids,
-                                                   const HybridAutomatonInterface& system);
+                                                   const ContinuousTimeHybridAutomatonInterface& system);
 
 /** @brief Make an empty hybrid augmented paving value on a generic grid family,
  *  using the automaton's auxiliary mapping and the given backend factory.
  */
 HybridAugmentedPaving make_hybrid_augmented_paving(const Hybrid<Grid>& grids,
-                                                   const HybridAutomatonInterface& system,
+                                                   const ContinuousTimeHybridAutomatonInterface& system,
                                                    std::function<Paving(const Grid&)> backend);
 
 /** @brief Lift a generic hybrid state paving to augmented values with the given auxiliary mapping. */

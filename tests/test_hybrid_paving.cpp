@@ -33,7 +33,7 @@
 #include "reasoning/hybrid_grid_value.hpp"
 #include "reasoning/hybrid_paving_value.hpp"
 #include "symbolic/assignment.hpp"
-#include "system/hybrid_automaton.hpp"
+#include "system/continuous_time_hybrid_automaton.hpp"
 
 #include "ariadne-testing.hpp"
 
@@ -49,7 +49,7 @@ class TestHybridPaving : public Ariadne::Testing::ContextFixture {
         DiscreteLocation loc({q | "1"});
 
         // A mode with an auxiliary (algebraic) variable a = x + 1.
-        HybridAutomaton automaton;
+        ContinuousTimeHybridAutomaton automaton;
         ARIADNE_TESTING_EXPECT_NO_THROW(automaton.new_mode(loc,
                                                            List<RealAssignment>{let(a) = x + 1},
                                                            List<DottedRealAssignment>{dot(x) = -x}));

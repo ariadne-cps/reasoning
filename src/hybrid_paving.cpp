@@ -37,7 +37,7 @@
 #include "paving/binary_tree_paving.hpp"
 #include "reasoning/hybrid_grid_value.hpp"
 #include "reasoning/hybrid_paving_value.hpp"
-#include "system/hybrid_automaton_interface.hpp"
+#include "system/continuous_time_hybrid_automaton_interface.hpp"
 
 namespace Ariadne {
 
@@ -204,7 +204,7 @@ Hybrid<Paving> extend_auxiliary(
     const Hybrid<Paving>& state_pavings,
     Hybrid<Scalings> scalings,
     std::function<Paving(const Grid&)> backend,
-    const HybridAutomatonInterface& automaton) {
+    const ContinuousTimeHybridAutomatonInterface& automaton) {
     // Keep a copy for validating the input's location-dependent grid.
     Hybrid<Scalings> state_scalings(scalings);
     const HybridSpace expanded_space = automaton.state_auxiliary_space();

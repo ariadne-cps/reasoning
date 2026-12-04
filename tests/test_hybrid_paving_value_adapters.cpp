@@ -39,7 +39,7 @@
 #include "reasoning/hybrid_augmented_paving_value.hpp"
 #include "reasoning/hybrid_grid_value.hpp"
 #include "reasoning/hybrid_paving_value.hpp"
-#include "system/hybrid_automaton.hpp"
+#include "system/continuous_time_hybrid_automaton.hpp"
 
 #include "ariadne-testing.hpp"
 
@@ -130,7 +130,7 @@ class TestHybridPavingValueAdapters : public Ariadne::Testing::ContextFixture {
         const RealVariable x("x"), a("a");
         const StringVariable q("q");
         const DiscreteLocation first({q | "1"}), second({q | "2"});
-        HybridAutomaton automaton;
+        ContinuousTimeHybridAutomaton automaton;
         ARIADNE_TESTING_EXPECT_NO_THROW(automaton.new_mode(
             first, List<RealAssignment>{let(a) = x + 1},
             List<DottedRealAssignment>{dot(x) = -x}));
@@ -204,7 +204,7 @@ class TestHybridPavingValueAdapters : public Ariadne::Testing::ContextFixture {
         const RealVariable x("x"), a("a");
         const StringVariable q("q");
         const DiscreteLocation first({q | "1"}), second({q | "2"});
-        HybridAutomaton automaton;
+        ContinuousTimeHybridAutomaton automaton;
         ARIADNE_TESTING_EXPECT_NO_THROW(automaton.new_mode(
             first, List<RealAssignment>{let(a) = x + 1},
             List<DottedRealAssignment>{dot(x) = -x}));
@@ -428,7 +428,7 @@ class TestHybridPavingValueAdapters : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(replica_boxes[first].subset(static_cast<const PavingInterface&>(generic_boxes[first])));
 
         // Augmented values delegate to the state paving per location.
-        HybridAutomaton system;
+        ContinuousTimeHybridAutomaton system;
         system.new_mode(first, {dot(x) = -x});
         system.new_mode(second, {dot(y) = -y, dot(x) = -x});
         HybridAugmentedPaving generic_aug = make_hybrid_augmented_paving(generic_grids(), system, create_tree);
@@ -494,7 +494,7 @@ class TestHybridPavingValueAdapters : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(not is_empty(generic_outer));
 
         // Augmented values delegate mince/recombine/is_empty to the slices.
-        HybridAutomaton system;
+        ContinuousTimeHybridAutomaton system;
         system.new_mode(first, {dot(x) = -x});
         system.new_mode(second, {dot(y) = -y, dot(x) = -x});
         HybridAugmentedPaving generic_aug = make_hybrid_augmented_paving(generic_grids(), system, create_tree);

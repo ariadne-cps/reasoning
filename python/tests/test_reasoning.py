@@ -4,7 +4,7 @@ import pyariadne_reasoning as a
 def test_reasoning_bindings():
     for name in ("SatSolver", "SmtSolver", "AugmentedPaving", "LabelledAugmentedPaving",
                  "LabelledAugmentedPaving",
-                 "ContinuousReachabilityAnalyser", "SafetyCertificate", "GeneralHybridEvolver",
+                 "ContinuousReachabilityAnalyser", "SafetyCertificate", "HybridContinuousTimeValidatedEvolver",
                  "HybridBoundedConstraintSet", "HybridSafetyCertificate",
                  "HybridReachabilityAnalyser", "HybridReachabilityAnalyserConfiguration",
                  "ReachabilityAnalyserConfiguration"):
@@ -92,10 +92,10 @@ def test_hybrid_reachability_analyser():
     """Compute a hybrid reachability result and an infinite-time certificate."""
     x = a.RealVariable("x")
     q = a.DiscreteLocation(0)
-    system = a.HybridAutomaton()
+    system = a.ContinuousTimeHybridAutomaton()
     system.new_mode(q, [a.dot(x) << (a.Real(a.Rational(3, 8)) - x)])
 
-    evolver = a.GeneralHybridEvolver(system)
+    evolver = a.HybridContinuousTimeEvolver[a.ValidatedTag](system)
     evolver.set_integrator(a.GradedTaylorSeriesIntegrator(1e-2))
     evolver.configuration().set_maximum_step_size(0.1)
     evolver.configuration().set_maximum_enclosure_radius(1.0)

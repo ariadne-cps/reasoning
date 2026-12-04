@@ -46,9 +46,9 @@ class ReachabilityAnalyserInterface {
     //! \brief The type of the internal system.
     typedef SYS SystemType;
     //! \brief The type used to define the elapsed evolution time for the system type.
-    typedef typename EvolutionTraits<SystemType>::EvolverType EvolverType;
+    typedef typename EvolutionTraits<ValidatedTag, SystemType>::EvolverType EvolverType;
     //! \brief The type used to define enclosures for local reach and evolve sets.
-    typedef typename EvolutionTraits<SystemType>::EnclosureType EnclosureType;
+    typedef typename EvolutionTraits<ValidatedTag, SystemType>::EnclosureType EnclosureType;
     //! \brief The type used to define global pavings of reach and evolve sets.
     typedef typename AnalysisTraits<SystemType>::StorageType StorageType;
     //! \brief The type used to define the elapsed evolution time for the system type.
