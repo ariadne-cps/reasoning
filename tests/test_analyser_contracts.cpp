@@ -30,6 +30,7 @@
 #include <sstream>
 #include <type_traits>
 
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "logging/test_runner.hpp"
 #include "paving/robdd_paving.hpp"
 #include "reasoning/time_partition.hpp"
