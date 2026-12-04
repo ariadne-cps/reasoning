@@ -37,9 +37,9 @@
 #include <vector>
 
 #include "algebra/algebra.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/continuous_time_validated_evolver.hpp"
 #include "function/formula.hpp"
 #include "function/taylor_function.hpp"
 #include "integration/integrator.hpp"

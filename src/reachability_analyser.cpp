@@ -38,9 +38,9 @@
 
 #include "algebra/matrix.hpp"
 #include "algebra/vector.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/continuous_time_validated_evolver.hpp"
 #include "function/functional.hpp"
 #include "geometry/box.hpp"
 #include "integration/integrator.hpp"

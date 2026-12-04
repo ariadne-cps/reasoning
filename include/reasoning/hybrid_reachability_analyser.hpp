@@ -57,7 +57,6 @@ class ContinuousTimeHybridAutomatonInterface;
 template<class ES>
 class HybridListSet;
 
-
 class ContinuousTimeHybridAutomaton;
 
 template<>

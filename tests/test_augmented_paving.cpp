@@ -33,9 +33,9 @@
 #include "drawing/drawer.hpp"
 #include "drawing/drawer_manager.hpp"
 #include "drawing/labelled_figure.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/enclosure.hpp"
 #include "evolution/orbit.hpp"
-#include "evolution/continuous_time_validated_evolver.hpp"
 #include "function/function.hpp"
 #include "geometry/box.hpp"
 #include "integration/integrator.hpp"
@@ -342,7 +342,7 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
         // Same-sized but distinct auxiliary mapping: the consistency check
         // evaluates the pointer comparison as false.
         OrdinaryDifferentialAlgebraicEquation twin_system(List<DottedRealAssignment>{dot(x) = -x, dot(y) = -y},
-                                List<RealAssignment>{let(a) = x + y});
+                                                          List<RealAssignment>{let(a) = x + y});
         AugmentedPaving twin_storage(grid, twin_system.auxiliary_function());
         adjoin_outer_approximation_to(enclosure, twin_storage, 2u, Paver(new AffinePaver()));
         ARIADNE_TESTING_PROVE(twin_storage.size() > 0u);
