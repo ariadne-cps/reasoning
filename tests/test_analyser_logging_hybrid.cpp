@@ -27,6 +27,7 @@
  */
 
 #include "analyser_logging_common.hpp"
+#include "evolution/hybrid_bounded_constraint_set.hpp"
 #include "logging/test_runner.hpp"
 
 class TestAnalyserLoggingHybrid : public TestAnalyserLoggingBase {
