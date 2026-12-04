@@ -104,7 +104,7 @@ ContinuousTimeHybridAutomaton TestHybridReachability::_build_simple_system() {
     ContinuousTimeHybridAutomaton system;
     DiscreteLocation q;
     RealVariable x("x");
-    system.new_mode(q, {dot(x) = -x});
+    system.new_mode(q, List<DottedRealAssignment>{dot(x) = -x});
     return system;
 }
 
@@ -135,7 +135,7 @@ Void TestHybridReachability::test_bouncing_ball() {
     TimeVariable t;
 
     Real lambda(0.5_x);
-    bouncing_ball.new_mode(q, {dot(x) = v, dot(v) = -one});
+    bouncing_ball.new_mode(q, List<DottedRealAssignment>{dot(x) = v, dot(v) = -one});
     bouncing_ball.new_transition(q, e, q, {next(x) = x, next(v) = -lambda * v}, x <= 0, EventKind::IMPACT);
     ARIADNE_TESTING_NOTE(bouncing_ball);
 
@@ -181,7 +181,7 @@ Void TestHybridReachability::test_analyser_configuration() {
     ContinuousTimeHybridAutomaton other_system;
     DiscreteLocation other_q;
     RealVariable u("u");
-    other_system.new_mode(other_q, {dot(u) = -u});
+    other_system.new_mode(other_q, List<DottedRealAssignment>{dot(u) = -u});
     Hybrid<Scalings> other_scalings(other_system.state_space(),
                                     [](const DiscreteLocation&, const RealSpace&) { return Scalings(ApproximateDouble(1.0)); });
     ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, config.set_grid(other_scalings));

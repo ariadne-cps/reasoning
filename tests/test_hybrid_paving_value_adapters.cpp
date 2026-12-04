@@ -429,8 +429,8 @@ class TestHybridPavingValueAdapters : public Ariadne::Testing::ContextFixture {
 
         // Augmented values delegate to the state paving per location.
         ContinuousTimeHybridAutomaton system;
-        system.new_mode(first, {dot(x) = -x});
-        system.new_mode(second, {dot(y) = -y, dot(x) = -x});
+        system.new_mode(first, List<DottedRealAssignment>{dot(x) = -x});
+        system.new_mode(second, List<DottedRealAssignment>{dot(y) = -y, dot(x) = -x});
         HybridAugmentedPaving generic_aug = make_hybrid_augmented_paving(generic_grids(), system, create_tree);
         adjoin_outer_approximation(generic_aug, compact_set, 2u);
         ARIADNE_TESTING_PROVE(generic_aug[first].size() > 0u);
@@ -495,8 +495,8 @@ class TestHybridPavingValueAdapters : public Ariadne::Testing::ContextFixture {
 
         // Augmented values delegate mince/recombine/is_empty to the slices.
         ContinuousTimeHybridAutomaton system;
-        system.new_mode(first, {dot(x) = -x});
-        system.new_mode(second, {dot(y) = -y, dot(x) = -x});
+        system.new_mode(first, List<DottedRealAssignment>{dot(x) = -x});
+        system.new_mode(second, List<DottedRealAssignment>{dot(y) = -y, dot(x) = -x});
         HybridAugmentedPaving generic_aug = make_hybrid_augmented_paving(generic_grids(), system, create_tree);
         adjoin_outer_approximation(generic_aug, compact_set, 2u);
         ARIADNE_TESTING_PROVE(not is_empty(generic_aug));
