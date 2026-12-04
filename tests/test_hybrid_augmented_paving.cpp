@@ -88,7 +88,7 @@ class TestHybridAugmentedPaving : public Ariadne::Testing::ContextFixture {
         : ContextFixture(context),
           x("x"), y("y"), q(),
           system() {
-        system.new_mode(q, {dot(x) = -x, dot(y) = -y});
+        system.new_mode(q, List<DottedRealAssignment>{dot(x) = -x, dot(y) = -y});
     }
 
     Void test_hybrid_augmented_paving_value_interface() {
@@ -257,7 +257,7 @@ class TestHybridAugmentedPaving : public Ariadne::Testing::ContextFixture {
     Void test_owned_auxiliary_space_lifetime_and_identity() {
         auto mapping = [&]() {
             ContinuousTimeHybridAutomaton temporary("temporary");
-            temporary.new_mode(q, {dot(x) = -x, dot(y) = -y});
+            temporary.new_mode(q, List<DottedRealAssignment>{dot(x) = -x, dot(y) = -y});
             return make_hybrid_auxiliary_mapping(temporary);
         }();
         HybridSpace space = mapping.state_auxiliary_space();

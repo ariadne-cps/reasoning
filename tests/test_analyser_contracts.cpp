@@ -101,7 +101,7 @@ class TestAnalyserContracts : public Testing::ContextFixture {
 
         DiscreteLocation q;
         ContinuousTimeHybridAutomaton system;
-        system.new_mode(q, {dot(x) = -x});
+        system.new_mode(q, List<DottedRealAssignment>{dot(x) = -x});
         HybridContinuousTimeEvolver<ValidatedTag> hybrid_evolver(system);
         ContractAnalyser<ContinuousTimeHybridAutomatonInterface> hybrid(hybrid_evolver);
         check(hybrid);
@@ -133,7 +133,7 @@ class TestAnalyserContracts : public Testing::ContextFixture {
 
         DiscreteLocation q;
         ContinuousTimeHybridAutomaton hybrid;
-        hybrid.new_mode(q, {dot(x) = 1});
+        hybrid.new_mode(q, List<DottedRealAssignment>{dot(x) = 1});
         HybridContinuousTimeEvolver<ValidatedTag> hybrid_evolver(hybrid);
         ContractAnalyser<ContinuousTimeHybridAutomatonInterface> analyser(hybrid_evolver);
         HybridExactBoxes bounding;
@@ -220,7 +220,7 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         RealVariable x("x");
         DiscreteLocation q;
         ContinuousTimeHybridAutomaton system;
-        system.new_mode(q, {dot(x) = 0});
+        system.new_mode(q, List<DottedRealAssignment>{dot(x) = 0});
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
         ContractAnalyser<ContinuousTimeHybridAutomatonInterface> analyser(evolver);
         HybridBoundedConstraintSet initial(q, {0.25_dec <= x <= 0.5_dec});
@@ -299,7 +299,7 @@ class TestAnalyserContracts : public Testing::ContextFixture {
         RealVariable x("x");
         DiscreteLocation q;
         ContinuousTimeHybridAutomaton system;
-        system.new_mode(q, {dot(x) = -x});
+        system.new_mode(q, List<DottedRealAssignment>{dot(x) = -x});
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
         ContractAnalyser<ContinuousTimeHybridAutomatonInterface> analyser(evolver);
         check(analyser);
