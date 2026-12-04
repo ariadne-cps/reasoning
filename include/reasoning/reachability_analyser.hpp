@@ -35,9 +35,9 @@
 #include <utility>
 
 #include "evolution/configuration_interface.hpp"
-#include "evolution/enclosure.hpp"
 #include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
+#include "evolution/enclosure.hpp"
 #include "geometry/set.hpp"
 #include "logging/logging.hpp"
 #include "paving/binary_tree_paving.hpp"
