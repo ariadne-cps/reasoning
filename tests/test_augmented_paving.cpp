@@ -198,6 +198,11 @@ class TestAugmentedPaving : public Ariadne::Testing::ContextFixture {
         remove(ls1, ls_other);
         ARIADNE_TESTING_PROVE(ls1.value().is_empty());
 
+        // Inner approximation on a labelled grid exercises the labelled
+        // inner_approximation overload.
+        const auto inner_paving = inner_approximation(ExactBoxSetType(box), lgrid, 2u);
+        ARIADNE_TESTING_PROVE(inner_paving.grid() == grid);
+
         ls1.value().adjoin_outer_approximation(box, 2u);
         const LabelledAugmentedPaving copy(ls1);
         ARIADNE_TESTING_PROVE(copy.value().size() == ls1.value().size());

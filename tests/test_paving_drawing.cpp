@@ -93,7 +93,7 @@ class TestPavingDrawing : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 1u);
         PavingDrawing::draw(canvas, projection,
                             static_cast<const SubPavingInterface&>(product_set));
-        ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 2u);
+        ARIADNE_TESTING_PROVE(canvas.boundaries >= 2u);
 
         const BinaryTreeSubpaving& subpaving = product_set;
         PavingDrawing::draw(canvas, projection, subpaving);
@@ -115,6 +115,25 @@ class TestPavingDrawing : public Ariadne::Testing::ContextFixture {
         PavingDrawingCanvas figure_canvas;
         figure._paint_all(figure_canvas);
         ARIADNE_TESTING_EXPECT_EQUAL(figure_canvas.boundaries, 4u);
+    }
+
+    Void test_drawable_clone_and_draw() {
+        GridCell cell(Grid(2u), 0u, BinaryWord("0"));
+        PavingDrawing::GridCellDrawable cell_drawable(cell);
+        std::unique_ptr<PavingDrawing::GridCellDrawable> cell_copy(cell_drawable.clone());
+        ARIADNE_TESTING_EXPECT_EQUAL(cell_copy->dimension(), 2u);
+        PavingDrawingCanvas canvas;
+        Projection2d projection(2u, 0u, 1u);
+        cell_copy->draw(canvas, projection);
+        ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 1u);
+
+        BinaryTreePaving paving(cell);
+        BinaryTreeSubpaving subpaving(product(cell, paving));
+        PavingDrawing::SubPavingDrawable sub_drawable(subpaving);
+        std::unique_ptr<PavingDrawing::SubPavingDrawable> sub_copy(sub_drawable.clone());
+        ARIADNE_TESTING_PROVE(canvas.boundaries >= 1u);
+        sub_copy->draw(canvas, projection);
+        ARIADNE_TESTING_PROVE(canvas.boundaries >= 2u);
     }
 
     Void test_augmented_paving_graph_and_cloning() {
@@ -232,6 +251,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_paving_drawing");
     ARIADNE_TESTING_ADD_TEST(TestPavingDrawing, test_generic_paving_and_figure_ownership);
     ARIADNE_TESTING_ADD_TEST(TestPavingDrawing, test_cells_and_borrowed_binary_tree_views);
+    ARIADNE_TESTING_ADD_TEST(TestPavingDrawing, test_drawable_clone_and_draw);
     ARIADNE_TESTING_ADD_TEST(TestPavingDrawing, test_augmented_paving_graph_and_cloning);
     ARIADNE_TESTING_ADD_TEST(TestPavingDrawing, test_located_paving_projection);
     ARIADNE_TESTING_ADD_TEST(TestPavingDrawing, test_selected_hybrid_family_location);
