@@ -127,10 +127,81 @@ class TestHybridPaving : public Ariadne::Testing::ContextFixture {
         for (const auto& cell: robdd_slice)
             ARIADNE_TESTING_PROVE(tree_slice.superset(cell));
     }
+
+    Void test_hybrid_paving_set_operation_branches() {
+        RealVariable x("x");
+        StringVariable q("q");
+        DiscreteLocation loc1({q | "1"}), loc2({q | "2"});
+
+        ContinuousTimeHybridAutomaton automaton;
+        ARIADNE_TESTING_EXPECT_NO_THROW(automaton.new_mode(loc1, List<RealAssignment>{},
+                                                           List<DottedRealAssignment>{dot(x) = -x}));
+        ARIADNE_TESTING_EXPECT_NO_THROW(automaton.new_mode(loc2, List<RealAssignment>{},
+                                                           List<DottedRealAssignment>{dot(x) = -x}));
+        ContinuousTimeHybridAutomaton automaton1;
+        ARIADNE_TESTING_EXPECT_NO_THROW(automaton1.new_mode(loc1, List<RealAssignment>{},
+                                                            List<DottedRealAssignment>{dot(x) = -x}));
+
+        const HybridSpace space = automaton.state_space();
+        const HybridSpace space1 = automaton1.state_space();
+        const auto unit_scalings = [](const DiscreteLocation&, const RealSpace&) {
+            return Scalings(1.0_x, Map<RealVariable, ExactDouble>{});
+        };
+        std::function<Paving(const Grid&)> backend =
+            [](const Grid& g) { return Paving(new BinaryTreePaving(g)); };
+        auto grids = make_hybrid_grids(space, Hybrid<Scalings>(space, unit_scalings));
+        auto grids1 = make_hybrid_grids(space1, Hybrid<Scalings>(space1, unit_scalings));
+
+        Hybrid<Paving> full = make_hybrid_pavings(space, grids, backend);
+        Hybrid<Paving> single = make_hybrid_pavings(space1, grids1, backend);
+        Hybrid<Paving> empty = make_hybrid_pavings(space, grids, backend);
+
+        HybridExactBoxes boxes;
+        boxes.insert(loc1, RealSpace({
+                               x
+        }),
+                     ExactBoxType({{0, 1}}));
+        boxes.insert(loc2, RealSpace({
+                               x
+        }),
+                     ExactBoxType({{0, 1}}));
+        adjoin_outer_approximation(full, boxes, 2u);
+        HybridExactBoxes boxes1;
+        boxes1.insert(loc1, RealSpace({
+                                x
+        }),
+                      ExactBoxType({{0, 1}}));
+        adjoin_outer_approximation(single, boxes1, 2u);
+
+        // is_empty: a nonempty slice forces the false return; the untouched
+        // paving is empty.
+        ARIADNE_TESTING_PROVE(not is_empty(full));
+        ARIADNE_TESTING_PROVE(is_empty(empty));
+
+        // subset: loc2 is nonempty in full but absent from single -> false;
+        // the reverse direction holds.
+        ARIADNE_TESTING_PROVE(not subset(full, single));
+        ARIADNE_TESTING_PROVE(subset(single, full));
+        ARIADNE_TESTING_PROVE(subset(empty, full));
+
+        // intersect: matching location -> true; only empty/missing -> false.
+        ARIADNE_TESTING_PROVE(intersect(full, single));
+        ARIADNE_TESTING_PROVE(not intersect(full, empty));
+
+        // A null backend violates the factory precondition.
+        ARIADNE_TESTING_EXPECT_EXCEPTION(
+            (void)make_hybrid_pavings(space, grids, std::function<Paving(const Grid&)>()));
+        // A backend returning a grid of the wrong dimension is rejected on access.
+        std::function<Paving(const Grid&)> wrong_grid =
+            [](const Grid& g) { return Paving(new BinaryTreePaving(Grid(g.dimension() + 1u))); };
+        Hybrid<Paving> bad = make_hybrid_pavings(space, grids, wrong_grid);
+        ARIADNE_TESTING_EXPECT_EXCEPTION((void)bad[loc1]);
+    }
 };
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_hybrid_paving");
     ARIADNE_TESTING_ADD_TEST(TestHybridPaving, test_extend_auxiliary);
+    ARIADNE_TESTING_ADD_TEST(TestHybridPaving, test_hybrid_paving_set_operation_branches);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

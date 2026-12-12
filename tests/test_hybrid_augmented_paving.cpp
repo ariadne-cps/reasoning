@@ -290,6 +290,69 @@ class TestHybridAugmentedPaving : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(excluded_canvas.boundaries, 0u);
     }
 
+    Void test_hybrid_augmented_paving_set_operation_branches() {
+        std::function<Paving(const Grid&)> tree_backend =
+            [](const Grid& selected) { return Paving(new BinaryTreePaving(selected)); };
+        HybridAugmentedPaving full = make_value(tree_backend);
+        HybridAugmentedPaving empty = make_value(tree_backend);
+
+        HybridExactBoxes boxes;
+        boxes.insert(q, RealSpace({
+                            x, y
+        }),
+                     ExactBoxType({{0, 1}, {0, 1}}));
+        adjoin_outer_approximation(full, boxes, 2u);
+        ARIADNE_TESTING_PROVE(not Ariadne::is_empty(full));
+        ARIADNE_TESTING_PROVE(Ariadne::is_empty(empty));
+
+        // A second mode absent from the right-hand side forces the
+        // missing-location false return in subset and the skip in intersect.
+        StringVariable s("s");
+        DiscreteLocation loc_q({s | "a"});
+        DiscreteLocation loc_r({s | "b"});
+        ContinuousTimeHybridAutomaton system2;
+        system2.new_mode(loc_q, List<DottedRealAssignment>{dot(x) = -x, dot(y) = -y});
+        system2.new_mode(loc_r, List<DottedRealAssignment>{dot(x) = -x});
+        Hybrid<Grid> grids2 = make_hybrid_grids(system2.state_space(), unit_scalings(system2.state_space()));
+        HybridAugmentedPaving two_modes = make_hybrid_augmented_paving(grids2, system2, tree_backend);
+        ContinuousTimeHybridAutomaton system1;
+        system1.new_mode(loc_q, List<DottedRealAssignment>{dot(x) = -x, dot(y) = -y});
+        Hybrid<Grid> grids1b = make_hybrid_grids(system1.state_space(), unit_scalings(system1.state_space()));
+        HybridAugmentedPaving single_mode = make_hybrid_augmented_paving(grids1b, system1, tree_backend);
+        HybridExactBoxes boxes2;
+        boxes2.insert(loc_q, RealSpace({
+                                 x, y
+        }),
+                      ExactBoxType({{0, 1}, {0, 1}}));
+        boxes2.insert(loc_r, RealSpace({
+                                 x
+        }),
+                      ExactBoxType({{0, 1}}));
+        adjoin_outer_approximation(two_modes, boxes2, 2u);
+        HybridExactBoxes boxes1b;
+        boxes1b.insert(loc_q, RealSpace({
+                                  x, y
+        }),
+                       ExactBoxType({{0, 1}, {0, 1}}));
+        adjoin_outer_approximation(single_mode, boxes1b, 2u);
+
+        ARIADNE_TESTING_PROVE(not subset(two_modes, single_mode));
+        ARIADNE_TESTING_PROVE(subset(single_mode, two_modes));
+        ARIADNE_TESTING_PROVE(subset(empty, full));
+        ARIADNE_TESTING_PROVE(intersect(two_modes, single_mode));
+        ARIADNE_TESTING_PROVE(not intersect(full, empty));
+
+        // restrict clears locations missing on the right.
+        HybridAugmentedPaving restricted = two_modes;
+        restrict(restricted, single_mode);
+        ARIADNE_TESTING_PROVE(not restricted.has_value(loc_r) || restricted[loc_r].is_empty());
+
+        // Null backend factory is rejected.
+        Hybrid<Grid> grids = make_hybrid_grids(system.state_space(), unit_scalings(system.state_space()));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(
+            (void)make_hybrid_augmented_paving(grids, system, std::function<Paving(const Grid&)>()));
+    }
+
     Void test_owned_auxiliary_space_lifetime_and_identity() {
         auto mapping = [&]() {
             ContinuousTimeHybridAutomaton temporary("temporary");
@@ -322,6 +385,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_hybrid_augmented_paving_value_interface);
     ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_hybrid_augmented_paving_value_drawable);
     ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_hybrid_augmented_paving_value_orbit);
+    ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_hybrid_augmented_paving_set_operation_branches);
     ARIADNE_TESTING_ADD_TEST(TestHybridAugmentedPaving, test_owned_auxiliary_space_lifetime_and_identity);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }
