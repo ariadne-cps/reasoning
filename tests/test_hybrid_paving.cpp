@@ -196,6 +196,15 @@ class TestHybridPaving : public Ariadne::Testing::ContextFixture {
             [](const Grid& g) { return Paving(new BinaryTreePaving(Grid(g.dimension() + 1u))); };
         Hybrid<Paving> bad = make_hybrid_pavings(space, grids, wrong_grid);
         ARIADNE_TESTING_EXPECT_EXCEPTION((void)bad[loc1]);
+
+        // Adjoining a box set with a foreign location violates the
+        // has_location precondition of the outer approximation.
+        HybridExactBoxes foreign_boxes;
+        foreign_boxes.insert(DiscreteLocation({
+                                 StringVariable("z") | "0"
+        }),
+                             RealSpace({x}), ExactBoxType({{0, 1}}));
+        ARIADNE_TESTING_EXPECT_EXCEPTION(adjoin_outer_approximation(full, foreign_boxes, 2u));
     }
 };
 
