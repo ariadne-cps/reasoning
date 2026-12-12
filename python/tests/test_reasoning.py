@@ -2,7 +2,8 @@
 import pyariadne_reasoning as a
 
 def test_reasoning_bindings():
-    for name in ("SatSolver", "SmtSolver", "AugmentedPaving", "LabelledAugmentedPaving",
+    for name in ("make_expression", "NeuroSymbolicEvaluator", "make_function", "load_neural_function",
+                 "SatSolver", "SmtSolver", "AugmentedPaving", "LabelledAugmentedPaving",
                  "LabelledAugmentedPaving",
                  "ContinuousReachabilityAnalyser", "SafetyCertificate", "HybridContinuousTimeValidatedEvolver",
                  "HybridBoundedConstraintSet", "HybridSafetyCertificate",
@@ -65,29 +66,6 @@ def test_generic_labelled_paving_values():
             raise AssertionError("Mismatched labelled space dimension was accepted")
 
 
-def test_neural_symbolic_expansion():
-    x = a.RealVariable("x")
-    for activation in (a.NeuralActivation.Identity, a.NeuralActivation.Relu,
-                       a.NeuralActivation.Tanh, a.NeuralActivation.Sigmoid,
-                       a.NeuralActivation.Softplus):
-        network = a.NeuralNetwork(1, [a.NeuralDenseLayerSpec(1, activation)])
-        snapshot = a.NeuralParameterSnapshot(network, [2.0, 0.5])
-        expressions = a.make_expression(snapshot, a.RealSpace([x]))
-        assert len(expressions) == 1
-
-    network = a.NeuralNetwork(2, [a.NeuralDenseLayerSpec(1, a.NeuralActivation.Identity)])
-    snapshot = a.NeuralParameterSnapshot(network, [2.0, -3.0, 0.5])
-    y = a.RealVariable("y")
-    assert len(a.make_expression(snapshot, a.RealSpace([x, y]))) == 1
-    assert len(a.make_expression(snapshot, a.RealSpace([y, x]))) == 1
-    try:
-        a.make_expression(snapshot, a.RealSpace([x]))
-    except ValueError:
-        pass
-    else:
-        raise AssertionError("Wrong neural input space dimension was accepted")
-
-
 def test_hybrid_reachability_analyser():
     """Compute a hybrid reachability result and an infinite-time certificate."""
     x = a.RealVariable("x")
@@ -130,5 +108,4 @@ def test_hybrid_reachability_analyser():
 if __name__ == "__main__":
     test_reasoning_bindings()
     test_generic_labelled_paving_values()
-    test_neural_symbolic_expansion()
     test_hybrid_reachability_analyser()

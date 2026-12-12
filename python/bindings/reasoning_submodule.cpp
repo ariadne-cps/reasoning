@@ -36,7 +36,6 @@
 #include "reasoning/hybrid_augmented_paving_value.hpp"
 #include "reasoning/hybrid_reachability_analyser.hpp"
 #include "reasoning/labelled_paving_value.hpp"
-#include "reasoning/neural_symbolic.hpp"
 #include "reasoning/reachability_analyser.hpp"
 #include "system/continuous_time_hybrid_automaton.hpp"
 
@@ -285,7 +284,6 @@ Void export_hybrid_reasoning(pybind11::module& module) {
 }
 
 void reasoning_submodule(pybind11::module& module) {
-    module.def("make_expression", [](const NeuralParameterSnapshot& snapshot, const Space<Real>& space) { return make_expression(snapshot, space); }, pybind11::arg("snapshot"), pybind11::arg("space"));
     export_labelled_paving_values(module);
     export_hybrid_augmented_paving_value(module);
     export_augmented_paving(module);

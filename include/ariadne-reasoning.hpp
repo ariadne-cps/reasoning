@@ -41,13 +41,13 @@
 #include "reasoning/hybrid_reachability_analyser_interface.hpp"
 #include "reasoning/labelled_augmented_paving_value_drawing.hpp"
 #include "reasoning/labelled_paving_value.hpp"
-#include "reasoning/neural_symbolic.hpp"
 #include "reasoning/paving_drawing.hpp"
 #include "reasoning/reachability_analyser.hpp"
 #include "reasoning/reachability_analyser_interface.hpp"
 #include "reasoning/traits.hpp"
 
 #include "ariadne-evolution.hpp"
+#include "ariadne-neuro-symbolic.hpp"
 #include "ariadne-sat.hpp"
 #include "ariadne-smt.hpp"
 #endif // ARIADNE_ARIADNE_REASONING_HPP

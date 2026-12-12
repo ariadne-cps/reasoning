@@ -22,7 +22,6 @@ set(UNIT_TESTS
     test_generic_labelled_paving_value
     test_scaling_adapters
     test_paving_drawing
-    test_neural_symbolic
 )
 foreach(TEST IN LISTS UNIT_TESTS)
     add_executable(${TEST} ${TEST}.cpp)

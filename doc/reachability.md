@@ -2,13 +2,16 @@
 
 ## Neural symbolic expansion
 
-The `make_expression(snapshot, space)` function converts a frozen
-neural network over an ordered `Space<Real>` into native
-`Expression<Real>` objects, using exact dyadic
-interpretations of stored binary64 parameters. It supports Identity, ReLU,
-Tanh, Sigmoid, and Softplus activations. The result can be evaluated,
-simplified, or differentiated using Ariadne's symbolic facilities; the
-expansion may grow with network size. C++ and Python APIs are provided.
+Reasoning exposes the Neuro-Symbolic API through its umbrella header and
+composed Python module. Use `make_expression(snapshot, space)` from
+`neuro-symbolic/expression.hpp` for explicit expansion into native
+expressions, including when preparing formulas for SMT. For ordinary
+system evolution and reachability, a retained neural Function can instead
+be constructed with `make_function(snapshot)` or
+`load_neural_function(directory)` and applied to symbolic arguments.
+See [Neuro-Symbolic](https://github.com/ariadne-cps/neuro-symbolic)
+and [Neural Function](https://github.com/ariadne-cps/neural-function)
+for their respective numerical and symbolic contracts.
 
 ## Augmented paving migration
 
