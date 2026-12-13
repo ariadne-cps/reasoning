@@ -127,11 +127,15 @@ class TestPavingDrawing : public Ariadne::Testing::ContextFixture {
         cell_copy->draw(canvas, projection);
         ARIADNE_TESTING_EXPECT_EQUAL(canvas.boundaries, 1u);
 
-        BinaryTreePaving paving(cell);
-        BinaryTreeSubpaving subpaving(product(cell, paving));
-        PavingDrawing::SubPavingDrawable sub_drawable(subpaving);
+        // A branch view keeps its owning paving alive for the drawable's
+        // lifetime, so the cloned subpaving never references freed nodes.
+        BinaryTreePaving owner(Grid(2u));
+        owner.set_root_cell(true);
+        PavingInterface& iface = owner;
+        SubPaving view = iface.branch(false);
+        PavingDrawing::SubPavingDrawable sub_drawable(static_cast<const SubPavingInterface&>(view));
         std::unique_ptr<PavingDrawing::SubPavingDrawable> sub_copy(sub_drawable.clone());
-        ARIADNE_TESTING_PROVE(canvas.boundaries >= 1u);
+        ARIADNE_TESTING_EXPECT_EQUAL(sub_copy->dimension(), 2u);
         sub_copy->draw(canvas, projection);
         ARIADNE_TESTING_PROVE(canvas.boundaries >= 2u);
     }
