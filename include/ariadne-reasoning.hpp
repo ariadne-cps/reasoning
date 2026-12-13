@@ -44,6 +44,7 @@
 #include "reasoning/paving_drawing.hpp"
 #include "reasoning/reachability_analyser.hpp"
 #include "reasoning/reachability_analyser_interface.hpp"
+#include "reasoning/stl_orbit.hpp"
 #include "reasoning/traits.hpp"
 
 #include "ariadne-evolution.hpp"

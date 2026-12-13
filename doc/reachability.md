@@ -54,3 +54,29 @@ hybrid serial/parallel geometry is checked by
 `benchmark_infinite_time_reachability` already accepts `--concurrency`.
 Lock contention can differ by backend, and no speedup is claimed without
 measurement.
+
+## Signal Temporal Logic on finite approximate orbits
+
+The STL module is a direct dependency of Reasoning, independent of
+Evolution. The adapters in `reasoning/stl_orbit.hpp` snapshot the recorded
+points of an orbit, preserve their exact dyadic timestamps as rationals,
+and retain the ordered variable space. A collection of approximate
+trajectories requires an explicit trajectory index, including for
+`satisfies(formula, orbit, time, trajectory)` and
+`robustness(formula, orbit, time, trajectory)`. These overloads implement
+sampled semantics and make no claim between samples. Smooth robustness
+uses the same sampled objective as STL.
+
+Use `make_continuous_stl_signal(orbit, trajectory)` to select explicitly
+the piecewise-linear interpolant and the continuous monitoring interface.
+This interpolation describes a numerical curve, not a rigorous enclosure
+of the solution of the original differential equation. It must not be used
+as a proof of continuous-time safety. The snapshot owns its observations;
+subsequent orbit mutations do not alter it. The finite domain and complete
+formula horizon are enforced by the STL monitor. An unlabelled single
+orbit requires an explicit coordinate space.
+
+Validated orbits require a different adapter: the temporal queries must
+enclose the entire intended family at each requested instant or time
+interval. Neither an unlabelled union of reachable states nor a sampled
+interpolant certifies this contract.

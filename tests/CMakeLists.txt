@@ -22,6 +22,7 @@ set(UNIT_TESTS
     test_generic_labelled_paving_value
     test_scaling_adapters
     test_paving_drawing
+    test_stl_orbit
 )
 foreach(TEST IN LISTS UNIT_TESTS)
     add_executable(${TEST} ${TEST}.cpp)

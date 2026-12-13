@@ -12,6 +12,7 @@ add_library(REASONING_SRC OBJECT
     augmented_paving_orbit.cpp
     enclosure_augmented_paving.cpp
     parallel_reachability.cpp
+    stl_orbit.cpp
     time_partition.cpp
 )
 target_include_directories(REASONING_SRC PRIVATE "${PROJECT_SOURCE_DIR}/include/reasoning")

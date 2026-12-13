@@ -26,6 +26,7 @@
  *  @brief Expose reachability analysers and paving orbits to Python.
  */
 
+#include <string>
 #include <type_traits>
 
 #include "evolution/continuous_time_validated_evolver.hpp"
@@ -37,6 +38,7 @@
 #include "reasoning/hybrid_reachability_analyser.hpp"
 #include "reasoning/labelled_paving_value.hpp"
 #include "reasoning/reachability_analyser.hpp"
+#include "reasoning/stl_orbit.hpp"
 #include "system/continuous_time_hybrid_automaton.hpp"
 
 #include "function-utilities.hpp"
@@ -283,7 +285,48 @@ Void export_hybrid_reasoning(pybind11::module& module) {
     configuration_class.def("__repr__", &__cstr__<Configuration>);
 }
 
+namespace {
+Rational stl_orbit_time(const pybind11::object& t) {
+    if (pybind11::isinstance<pybind11::bool_>(t)) {
+        throw pybind11::type_error("STL time must be an exact rational or integer");
+    }
+    if (pybind11::isinstance<pybind11::int_>(t)) {
+        return Rational(Integer(pybind11::str(t).cast<std::string>()));
+    }
+    if (pybind11::isinstance<Integer>(t)) {
+        return Rational(t.cast<Integer>());
+    }
+    return t.cast<Rational>();
+}
+
+void export_stl_orbit(pybind11::module& module) {
+    namespace py = pybind11;
+    module.def("make_sampled_stl_signal", [](STLApproximateOrbit& orbit, SizeType trajectory) {
+        return make_sampled_stl_signal(orbit, trajectory);
+    }, py::arg("orbit"), py::arg("trajectory"));
+    module.def("make_continuous_stl_signal", [](STLApproximateOrbit& orbit, SizeType trajectory) {
+        return make_continuous_stl_signal(orbit, trajectory);
+    }, py::arg("orbit"), py::arg("trajectory"));
+    module.def("make_continuous_stl_signal", [](const ApproximateSTLSampledSignal& signal) {
+        return make_continuous_stl_signal(signal);
+    }, py::arg("signal"));
+    module.def("satisfies", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory) {
+        return satisfies(formula, orbit, stl_orbit_time(time), trajectory);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"));
+    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory) {
+        return robustness(formula, orbit, stl_orbit_time(time), trajectory);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"));
+    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory, const STLStandardSemantics& semantics) {
+        return robustness(formula, orbit, stl_orbit_time(time), trajectory, semantics);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"), py::arg("semantics"));
+    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory, const STLSmoothSemantics& semantics) {
+        return robustness(formula, orbit, stl_orbit_time(time), trajectory, semantics);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"), py::arg("semantics"));
+}
+} // namespace
+
 void reasoning_submodule(pybind11::module& module) {
+    export_stl_orbit(module);
     export_labelled_paving_values(module);
     export_hybrid_augmented_paving_value(module);
     export_augmented_paving(module);
