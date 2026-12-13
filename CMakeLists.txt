@@ -20,7 +20,7 @@ endif()
 
 
 require_same_dependency_commit(Build CHAINS
-    "build" "evolution|build" "smt|build" "sat|build" "paving|build" "neuro-symbolic|build")
+    "build" "evolution|build" "smt|build" "sat|build" "paving|build" "neuro-symbolic|build" "stl|build")
 require_same_dependency_commit(EquationSolving CHAINS
     "evolution|equation-solving" "smt|equation-solving")
 require_same_dependency_commit(Cdcl CHAINS
@@ -30,7 +30,8 @@ require_same_dependency_commit(Symbolic CHAINS
     "evolution|expression-set|symbolic"
     "evolution|drawing|labelled|symbolic"
     "smt|symbolic"
-    "neuro-symbolic|expression-set|symbolic")
+    "neuro-symbolic|expression-set|symbolic"
+    "stl|symbolic")
 require_same_dependency_commit(ExpressionSet CHAINS
     "evolution|expression-set" "neuro-symbolic|expression-set")
 require_same_dependency_commit(NeuralFunction CHAINS

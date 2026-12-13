@@ -16,6 +16,7 @@ Although independently maintained and usable, this repository is also part of th
 
 - `ContinuousReachabilityAnalyser` and `HybridReachabilityAnalyser` for finite-time and infinite-time reachability and safety verification.
 - Grid-based reachability using tree and ROBDD paving backends.
+- Bounded Signal Temporal Logic formulas and quantitative monitoring through [STL](https://github.com/ariadne-cps/stl).
 - Neural-network symbolic expansion and specialist set adapters through [Neuro-Symbolic](https://github.com/ariadne-cps/neuro-symbolic).
 
 ## Layout
@@ -26,7 +27,7 @@ See the [C++ and Python tutorial](tutorial/README.md) [benchmarks](benchmarks/RE
 
 ## Dependencies
 
-Reasoning uses [Evolution](https://github.com/ariadne-cps/evolution), [Paving](https://github.com/ariadne-cps/paving), [SMT](https://github.com/ariadne-cps/smt), [Neuro-Symbolic](https://github.com/ariadne-cps/neuro-symbolic) and [SAT](https://github.com/ariadne-cps/sat) as Git submodules.
+Reasoning uses [Evolution](https://github.com/ariadne-cps/evolution), [Paving](https://github.com/ariadne-cps/paving), [SMT](https://github.com/ariadne-cps/smt), [Neuro-Symbolic](https://github.com/ariadne-cps/neuro-symbolic) [SAT](https://github.com/ariadne-cps/sat) and [STL](https://github.com/ariadne-cps/stl) as Git submodules.
 [Build](https://github.com/ariadne-cps/build) provides shared build configuration, [Testing](https://github.com/ariadne-cps/testing) supports tests, and [Benchmarking](https://github.com/ariadne-cps/benchmarking) supports standalone benchmarks.
 
 ## Build and test

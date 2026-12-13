@@ -50,4 +50,5 @@
 #include "ariadne-neuro-symbolic.hpp"
 #include "ariadne-sat.hpp"
 #include "ariadne-smt.hpp"
+#include "ariadne-stl.hpp"
 #endif // ARIADNE_ARIADNE_REASONING_HPP

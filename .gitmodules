@@ -23,3 +23,6 @@
 [submodule "nsym"]
 	path = ss/nsym
 	url = https://github.com/ariadne-cps/neuro-symbolic
+[submodule "stl"]
+	path = ss/stl
+	url = https://github.com/ariadne-cps/stl
