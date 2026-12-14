@@ -157,7 +157,7 @@ def test_stl_validated_continuous_orbit():
     equation = a.OrdinaryDifferentialAlgebraicEquation([a.dot(x) << 1])
     evolver = a.ContinuousTimeEvolver[a.ValidatedTag](equation, a.TaylorPicardIntegrator(1e-6))
     evolver.configuration().set_maximum_step_size(0.25)
-    box = a.FloatDPExactBox([(a.FloatDP(0, a.dp), a.FloatDP(a.Rational(1, 8), a.dp))])
+    box = a.FloatDPExactBox([(a.FloatDP(0, a.dp), a.FloatDP("0.125", a.dp))])
     orbit = evolver.orbit(evolver.enclosure(box), a.Real(1)/2, a.Semantics.UPPER)
     signal = a.make_continuous_stl_signal(orbit)
     assert signal.domain() == (a.Rational(0), a.Rational(1, 2))
