@@ -29,6 +29,7 @@
 #include <stdexcept>
 
 #include "ariadne-testing.hpp"
+#include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
 
 using namespace Ariadne;
@@ -115,5 +116,5 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_stl_orbit");
     ARIADNE_TESTING_ADD_TEST(Fixture, test_sampled_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_single_orbit);
-    return ARIADNE_TESTING_RUN_TESTS_WITH_ARGS(argc, argv);
+    return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

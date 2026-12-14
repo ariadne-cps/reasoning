@@ -117,10 +117,10 @@ def test_stl_approximate_orbit():
     assert signal.time(2) == a.Rational(2)
     formula = a.G(a.predicate(a.RealExpression(x) > a.Real(0)), (0, 2))
     assert a.satisfies(formula, orbit, 0, 0)
-    assert abs(float(a.robustness(formula, orbit, 0, 0)) - 0.25) < 1e-12
+    assert a.robustness(formula, orbit, 0, 0).raw().get_d() == 0.25
     smooth = a.STLSmoothSemantics(2)
-    assert abs(float(a.robustness(formula, orbit, 0, 0, smooth)) -
-               float(a.robustness(formula, signal, 0, smooth))) < 1e-12
+    assert abs(a.robustness(formula, orbit, 0, 0, smooth).raw().get_d() -
+               a.robustness(formula, signal, 0, smooth).raw().get_d()) < 1e-12
     missing = a.F(a.predicate(a.RealExpression(x) > a.Real(0)),
                   (a.Rational(1, 2), a.Rational(1, 2)))
     assert not a.satisfies(missing, orbit, 0, 0)
