@@ -301,6 +301,20 @@ Rational stl_orbit_time(const pybind11::object& t) {
 
 void export_stl_orbit(pybind11::module& module) {
     namespace py = pybind11;
+    py::class_<STLDiscreteOrbitSignal, DiscreteTimeSignalInterface<ValidatedTag>>(module, "STLDiscreteOrbitSignal");
+    module.def("make_discrete_stl_signal", &make_discrete_stl_signal, py::arg("orbit"));
+    module.def("satisfies", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time) {
+        return satisfies(formula, orbit, stl_orbit_time(time));
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"));
+    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time) {
+        return robustness(formula, orbit, stl_orbit_time(time));
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"));
+    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLStandardSemantics& semantics) {
+        return robustness(formula, orbit, stl_orbit_time(time), semantics);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"));
+    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLSmoothSemantics& semantics) {
+        return robustness(formula, orbit, stl_orbit_time(time), semantics);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"));
     module.def("make_sampled_stl_signal", [](STLApproximateOrbit& orbit, SizeType trajectory) {
         return make_sampled_stl_signal(orbit, trajectory);
     }, py::arg("orbit"), py::arg("trajectory"));

@@ -131,8 +131,30 @@ def test_stl_approximate_orbit():
         a.make_sampled_stl_signal(orbit, 1)
 
 
+def test_stl_validated_discrete_orbit():
+    x = a.RealVariable("x")
+    equation = a.DifferenceAlgebraicEquation([a.next(x) << x / 2])
+    evolver = a.DiscreteTimeEvolver[a.ValidatedTag](equation)
+    box = a.FloatDPExactBox([(a.FloatDP(1, a.dp), a.FloatDP(2, a.dp))])
+    orbit = evolver.orbit(evolver.enclosure(box), a.Integer(2), a.Semantics.UPPER)
+    signal = a.make_discrete_stl_signal(orbit)
+    assert signal.size() == 3
+    assert signal.time(2) == a.Rational(2)
+    formula = a.G(a.predicate(a.RealExpression(x) > a.Real(0)), (0, 2))
+    assert a.definitely(a.satisfies(formula, orbit, 0))
+    result = a.robustness(formula, orbit, 0)
+    assert 0.24 < result.lower().raw().get_d() <= 0.25
+    assert 0.5 <= result.upper().raw().get_d() < 0.51
+    smooth = a.STLSmoothSemantics(2)
+    direct = a.robustness(formula, orbit, 0, smooth)
+    adapted = a.robustness(formula, signal, 0, smooth)
+    assert direct.lower().raw().get_d() == adapted.lower().raw().get_d()
+    assert direct.upper().raw().get_d() == adapted.upper().raw().get_d()
+
+
 if __name__ == "__main__":
     test_reasoning_bindings()
     test_generic_labelled_paving_values()
     test_hybrid_reachability_analyser()
     test_stl_approximate_orbit()
+    test_stl_validated_discrete_orbit()

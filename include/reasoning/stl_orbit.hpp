@@ -29,6 +29,9 @@
 #ifndef ARIADNE_REASONING_STL_ORBIT_HPP
 #define ARIADNE_REASONING_STL_ORBIT_HPP
 
+#include <map>
+#include <vector>
+
 #include "evolution/orbit.hpp"
 #include "stl/monitor.hpp"
 
@@ -65,6 +68,48 @@ FloatDPApproximation robustness(const STLFormula&, STLApproximateOrbit&, const R
 /** @brief Evaluate smooth robustness on a selected trajectory. */
 FloatDPApproximation robustness(const STLFormula&, STLApproximateOrbit&, const Rational&, SizeType trajectory,
                                 const STLSmoothSemantics&);
+
+/** @brief Snapshot of a finite discrete orbit, grouping all enclosure pieces by absolute integer clock.
+ *
+ * The observed space comprises state and auxiliary variables. Each scalar
+ * observation is evaluated on the original enclosure maps before taking
+ * the hull across pieces. Complete coverage of the intended trajectories
+ * is a caller precondition (in particular, use a complete UPPER orbit to
+ * verify all trajectories of an initial set). Orbit does not retain
+ * evolution semantics. Non-integral clocks and incomplete time domains
+ * are rejected.
+ */
+class STLDiscreteOrbitSignal final : public DiscreteTimeSignalInterface<ValidatedTag> {
+    RealSpace _space;
+    Integer _first;
+    std::map<Integer, std::vector<LabelledEnclosure>> _groups;
+
+  public:
+    /** @brief Snapshot initial, reach and final enclosures of a discrete orbit. */
+    explicit STLDiscreteOrbitSignal(const Orbit<LabelledEnclosure>&);
+    /** @brief Ordered observed state and auxiliary variables. */
+    const RealSpace& space() const override { return _space; }
+    /** @brief Number of consecutive integer steps, including initial and final. */
+    SizeType size() const override { return _groups.size(); }
+    /** @brief Absolute initial clock. */
+    Integer first_step() const override { return _first; }
+    /** @brief Enclose the union of state and auxiliary sets at a step. */
+    ValueType evaluate(const Integer&) const override;
+    using SampledSignalInterface<ValidatedTag>::evaluate_range;
+    /** @brief Enclose a scalar observation using the individual enclosure maps. */
+    FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction&, SizeType) const override;
+};
+
+/** @brief Adapt a complete validated discrete orbit without losing its clock information. */
+STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>&);
+/** @brief Enclose satisfaction on a complete discrete orbit at an absolute integer clock. */
+ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&);
+/** @brief Enclose standard robustness on a complete discrete orbit. */
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&,
+                         const STLStandardSemantics& = STLStandardSemantics());
+/** @brief Enclose conventional smooth robustness on a complete discrete orbit. */
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&,
+                         const STLSmoothSemantics&);
 
 } // namespace Ariadne
 

@@ -16,7 +16,7 @@ Although independently maintained and usable, this repository is also part of th
 
 - `ContinuousReachabilityAnalyser` and `HybridReachabilityAnalyser` for finite-time and infinite-time reachability and safety verification.
 - Grid-based reachability using tree and ROBDD paving backends.
-- Bounded Signal Temporal Logic formulas, quantitative monitoring, and sampled or explicitly interpolated approximate-orbit adapters through [STL](https://github.com/ariadne-cps/stl).
+- Bounded Signal Temporal Logic formulas, quantitative monitoring, and sampled and explicitly interpolated approximate-orbit adapters, and validated discrete-orbit monitoring through [STL](https://github.com/ariadne-cps/stl).
 - Neural-network symbolic expansion and specialist set adapters through [Neuro-Symbolic](https://github.com/ariadne-cps/neuro-symbolic).
 
 ## Layout

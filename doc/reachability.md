@@ -76,7 +76,33 @@ subsequent orbit mutations do not alter it. The finite domain and complete
 formula horizon are enforced by the STL monitor. An unlabelled single
 orbit requires an explicit coordinate space.
 
-Validated orbits require a different adapter: the temporal queries must
-enclose the entire intended family at each requested instant or time
-interval. Neither an unlabelled union of reachable states nor a sampled
-interpolant certifies this contract.
+## Signal Temporal Logic on validated discrete orbits
+
+`make_discrete_stl_signal(orbit)` snapshots the initial, reach and final
+enclosures of an ordinary discrete orbit and groups all pieces by their
+absolute integer clocks, rather than by their storage order. The domain
+must be consecutive, starting at the initial clock and ending at a common
+final clock; missing steps, non-singleton or non-integral clocks, and
+inconsistent spaces are rejected. Resumed orbits retain their absolute
+clock. The direct overloads `satisfies(formula, orbit, time)` and
+`robustness(formula, orbit, time[, semantics])` use this discrete adapter.
+
+The observed variables are the ordered state and auxiliary space.
+The state-set query encloses the union of pieces at a step by a box;
+the scalar observation oracle instead evaluates the composed function
+on each original enclosure using `Enclosure::range_of` and takes the
+hull of the resulting scalar intervals. This preserves intra-enclosure
+dependencies (including auxiliary outputs) and avoids hulling independent
+pieces before nonlinear predicate evaluation. No cross-time correlation
+is asserted. Satisfaction is three-valued; the robustness interval
+encloses the objective for every represented trajectory.
+
+The caller must supply a complete enclosure family for the intended
+trajectory set. In particular, proving a property for all initial
+conditions requires an UPPER orbit covering the whole requested horizon.
+Orbit does not store the evolution semantics, and checking clock
+contiguity is not a certificate of coverage of all initial conditions.
+LOWER or manually assembled orbits cannot be interpreted automatically
+as a proof for the complete initial set. Continuous validated orbits
+require a distinct adapter with rigorous point and interval time queries;
+neither a time-blind union nor a sampled interpolant suffices.

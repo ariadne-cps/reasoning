@@ -23,12 +23,13 @@
  */
 
 /** @file tests/test_stl_orbit.cpp
- *  @brief Regression tests for finite approximate orbit monitoring.
+ *  @brief Regression tests for finite orbit monitoring.
  */
 
 #include <stdexcept>
 
 #include "ariadne-testing.hpp"
+#include "evolution/discrete_time_evolver.hpp"
 #include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
 
@@ -110,11 +111,82 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         }
         ARIADNE_TESTING_PROVE(rejected);
     }
+    void test_validated_discrete_orbit() {
+        const RealVariable x("x"), y("y");
+        const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = x + 1, let(y) = 2 * x});
+        DiscreteTimeEvolver<ValidatedTag> evolver(equation);
+        evolver.configuration().set_enable_subdivisions(true);
+        evolver.configuration().set_maximum_enclosure_radius(0.75);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1, 1}}));
+        const auto orbit = evolver.orbit(initial, Integer(2), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(orbit.final().size() > 1);
+        const auto signal = make_discrete_stl_signal(orbit);
+        ARIADNE_TESTING_PROVE(signal.first_step() == Integer(0));
+        ARIADNE_TESTING_PROVE(signal.size() == 3);
+        ARIADNE_TESTING_PROVE(signal.step(2) == Integer(2));
+        ARIADNE_TESTING_PROVE(signal.space().dimension() == 2);
+        const auto box = signal.evaluate(Integer(2)).bounding_box();
+        ARIADNE_TESTING_PROVE(box[0].lower_bound().raw() <= 1);
+        ARIADNE_TESTING_PROVE(box[0].upper_bound().raw() >= 3);
+        const auto safe = G(predicate(RealExpression(x) > -2), {0, 2});
+        ARIADNE_TESTING_PROVE(definitely(satisfies(safe, orbit, 0)));
+        const auto margin = robustness(safe, orbit, 0);
+        ARIADNE_TESTING_PROVE(margin.lower_raw() <= 1);
+        ARIADNE_TESTING_PROVE(margin.lower_raw() > 0.99_x);
+        ARIADNE_TESTING_PROVE(margin.upper_raw() >= 3);
+        ARIADNE_TESTING_PROVE(margin.upper_raw() < 3.01_x);
+        const auto uncertain = F(predicate(RealExpression(x) >= 2), {2, 2});
+        const auto evidence = satisfies(uncertain, orbit, 0);
+        ARIADNE_TESTING_PROVE(!definitely(evidence) && possibly(evidence));
+        const auto impossible = F(predicate(RealExpression(x) >= 4), {0, 2});
+        ARIADNE_TESTING_PROVE(!possibly(satisfies(impossible, orbit, 0)));
+        // Evaluating on the original maps preserves the correlation
+        // y=2*x, unlike evaluating the predicate on a state/auxiliary hull.
+        const auto invariant = G(predicate(RealExpression(y) - 2 * RealExpression(x) > -1), {0, 2});
+        ARIADNE_TESTING_PROVE(definitely(satisfies(invariant, orbit, 0)));
+        const auto residual = robustness(invariant, orbit, 0);
+        ARIADNE_TESTING_PROVE(residual.lower_raw() > 0.99_x);
+        ARIADNE_TESTING_PROVE(residual.upper_raw() < 1.01_x);
+        const STLSmoothSemantics smooth(2);
+        ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, 0, smooth), robustness(safe, signal, 0, smooth));
+
+        const auto resumed = evolver.orbit(orbit.final()[0], Integer(1), Semantics::UPPER);
+        const auto resumed_signal = make_discrete_stl_signal(resumed);
+        ARIADNE_TESTING_PROVE(resumed_signal.first_step() == Integer(2));
+        ARIADNE_TESTING_PROVE(resumed_signal.size() == 2);
+        const auto zero = evolver.orbit(initial, Integer(0), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(make_discrete_stl_signal(zero).size() == 1);
+
+        Bool rejected = false;
+        try {
+            (void)make_discrete_stl_signal(Orbit<LabelledEnclosure>(orbit.initial()));
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        ARIADNE_TESTING_PROVE(rejected);
+        Orbit<LabelledEnclosure> missing(orbit.initial());
+        missing.adjoin_final(orbit.final());
+        rejected = false;
+        try {
+            (void)make_discrete_stl_signal(missing);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        ARIADNE_TESTING_PROVE(rejected);
+        rejected = false;
+        try {
+            (void)signal.evaluate(Integer(3));
+        } catch (const std::out_of_range&) {
+            rejected = true;
+        }
+        ARIADNE_TESTING_PROVE(rejected);
+    }
 };
 
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_stl_orbit");
     ARIADNE_TESTING_ADD_TEST(Fixture, test_sampled_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_single_orbit);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_discrete_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }
