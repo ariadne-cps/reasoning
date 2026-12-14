@@ -113,7 +113,8 @@ class Fixture : public Ariadne::Testing::ContextFixture {
     }
     void test_validated_discrete_orbit() {
         const RealVariable x("x"), y("y");
-        const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = x + 1, let(y) = 2 * x});
+        const DifferenceAlgebraicEquation equation(
+            List<PrimedRealAssignment>{next(x) = x + 1}, List<RealAssignment>{let(y) = 2 * x});
         DiscreteTimeEvolver<ValidatedTag> evolver(equation);
         evolver.configuration().set_enable_subdivisions(true);
         evolver.configuration().set_maximum_enclosure_radius(0.75);
