@@ -113,21 +113,21 @@ Bool satisfies(const STLFormula& formula, const Orbit<LabelledPoint<FloatDPAppro
 namespace {
 
 bool approximate_continuous(const STLApproximateOrbit& orbit) {
-    switch (orbit.time_domain()) {
-        case OrbitTimeDomain::CONTINUOUS: return true;
-        case OrbitTimeDomain::DISCRETE:
-        case OrbitTimeDomain::UNSPECIFIED: return false;
+    switch (orbit.time_domain_type()) {
+        case TimeDomainType::CONTINUOUS: return true;
+        case TimeDomainType::DISCRETE:
+        case TimeDomainType::UNSPECIFIED: return false;
+        default: throw std::invalid_argument("Unknown approximate STL orbit time domain");
     }
-    throw std::invalid_argument("Unknown approximate STL orbit time domain");
 }
 
 bool validated_continuous(const Orbit<LabelledEnclosure>& orbit) {
-    switch (orbit.time_domain()) {
-        case OrbitTimeDomain::CONTINUOUS: return true;
-        case OrbitTimeDomain::DISCRETE: return false;
-        case OrbitTimeDomain::UNSPECIFIED: break;
+    switch (orbit.time_domain_type()) {
+        case TimeDomainType::CONTINUOUS: return true;
+        case TimeDomainType::DISCRETE: return false;
+        case TimeDomainType::UNSPECIFIED:
+        default: throw std::invalid_argument("STL monitoring requires a declared validated orbit time domain");
     }
-    throw std::invalid_argument("STL monitoring requires a declared validated orbit time domain");
 }
 
 void require_continuous_query(const Orbit<LabelledEnclosure>& orbit) {
@@ -196,7 +196,7 @@ Integer discrete_clock(const LabelledEnclosure& enclosure) {
 
 STLDiscreteOrbitSignal::STLDiscreteOrbitSignal(const Orbit<LabelledEnclosure>& orbit)
     : _space(orbit.initial().state_auxiliary_space()), _first(discrete_clock(orbit.initial())) {
-    if (orbit.time_domain() == OrbitTimeDomain::CONTINUOUS) {
+    if (orbit.time_domain_type() == TimeDomainType::CONTINUOUS) {
         throw std::invalid_argument("Cannot adapt a declared continuous orbit as discrete");
     }
     if (definitely(orbit.initial().is_empty())) {
@@ -345,7 +345,7 @@ Rational singleton_clock(const LabelledEnclosure& enclosure) {
 
 STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit)
     : _space(orbit.initial().state_auxiliary_space()), _domain(Rational(0), Rational(0)) {
-    if (orbit.time_domain() == OrbitTimeDomain::DISCRETE) {
+    if (orbit.time_domain_type() == TimeDomainType::DISCRETE) {
         throw std::invalid_argument("Cannot adapt a declared discrete orbit as continuous");
     }
     auto initial = orbit.initial();

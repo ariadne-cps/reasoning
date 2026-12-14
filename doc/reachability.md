@@ -129,7 +129,7 @@ returned; no witness is inferred from an intersection alone.
 Both ordinary validated evolution paradigms return the same
 `Orbit<LabelledEnclosure>` type. Direct `satisfies(formula, orbit, time)`
 and `robustness(formula, orbit, time[, semantics])` select the monitor from
-`orbit.time_domain()`, not from the presence of numerical options. An
+`orbit.time_domain_type()`, not from the presence of numerical options. An
 optional `STLContinuousMonitorOptions` affects continuous monitoring only;
 discrete monitoring is unchanged. An interval of start times (a pair in
 Python) is supported only for continuous validated orbits. Direct validated

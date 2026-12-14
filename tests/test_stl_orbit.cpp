@@ -97,8 +97,8 @@ class Fixture : public Ariadne::Testing::ContextFixture {
             return LabelledPoint<FloatDPApproximation>(space,
                 FloatDPApproximationPoint(Vector<FloatDPApproximation>{FloatDPApproximation(value, dp)}));
         };
-        STLApproximateOrbit discrete(List<LabelledPoint<FloatDPApproximation>>{point(1)}, OrbitTimeDomain::DISCRETE);
-        STLApproximateOrbit continuous(List<LabelledPoint<FloatDPApproximation>>{point(1)}, OrbitTimeDomain::CONTINUOUS);
+        STLApproximateOrbit discrete(List<LabelledPoint<FloatDPApproximation>>{point(1)}, TimeDomainType::DISCRETE);
+        STLApproximateOrbit continuous(List<LabelledPoint<FloatDPApproximation>>{point(1)}, TimeDomainType::CONTINUOUS);
         discrete.insert(FloatDP(1, dp), point(3), 0);
         continuous.insert(FloatDP(1, dp), point(3), 0);
         const auto formula = F(predicate(RealExpression(x) >= 0), {Rational(1, 2), Rational(1, 2)});
