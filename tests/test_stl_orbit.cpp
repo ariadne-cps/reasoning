@@ -131,11 +131,12 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(box[0].upper_bound().raw() >= 3);
         const auto safe = G(predicate(RealExpression(x) > -2), {0, 2});
         ARIADNE_TESTING_PROVE(definitely(satisfies(safe, orbit, 0)));
+        // A dyadic tolerance of 1/128 is exactly representable on every platform.
         const auto margin = robustness(safe, orbit, 0);
         ARIADNE_TESTING_PROVE(margin.lower_raw() <= 1);
-        ARIADNE_TESTING_PROVE(margin.lower_raw() > 0.99_x);
+        ARIADNE_TESTING_PROVE(margin.lower_raw() > 0.9921875_x);
         ARIADNE_TESTING_PROVE(margin.upper_raw() >= 3);
-        ARIADNE_TESTING_PROVE(margin.upper_raw() < 3.01_x);
+        ARIADNE_TESTING_PROVE(margin.upper_raw() < 3.0078125_x);
         const auto uncertain = F(predicate(RealExpression(x) >= 2), {2, 2});
         const auto evidence = satisfies(uncertain, orbit, 0);
         ARIADNE_TESTING_PROVE(!definitely(evidence) && possibly(evidence));
@@ -146,8 +147,8 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto invariant = G(predicate(RealExpression(y) - 2 * RealExpression(x) > -1), {0, 2});
         ARIADNE_TESTING_PROVE(definitely(satisfies(invariant, orbit, 0)));
         const auto residual = robustness(invariant, orbit, 0);
-        ARIADNE_TESTING_PROVE(residual.lower_raw() > 0.99_x);
-        ARIADNE_TESTING_PROVE(residual.upper_raw() < 1.01_x);
+        ARIADNE_TESTING_PROVE(residual.lower_raw() > 0.9921875_x);
+        ARIADNE_TESTING_PROVE(residual.upper_raw() < 1.0078125_x);
         const STLSmoothSemantics smooth(2);
         ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, 0, smooth), robustness(safe, signal, 0, smooth));
 
