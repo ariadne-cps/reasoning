@@ -103,6 +103,40 @@ conditions requires an UPPER orbit covering the whole requested horizon.
 Orbit does not store the evolution semantics, and checking clock
 contiguity is not a certificate of coverage of all initial conditions.
 LOWER or manually assembled orbits cannot be interpreted automatically
-as a proof for the complete initial set. Continuous validated orbits
-require a distinct adapter with rigorous point and interval time queries;
-neither a time-blind union nor a sampled interpolant suffices.
+as a proof for the complete initial set. ## Signal Temporal Logic on validated continuous orbits
+
+`make_continuous_stl_signal(orbit)` snapshots a complete ordinary
+continuous orbit and provides a rigorous point and interval observation
+oracle in absolute physical time. Its finite domain is determined by the
+certified singleton initial and common final clocks; uncertain endpoints
+are rejected rather than rounded to arbitrary instants. The union of
+outer clock ranges must have no temporal gaps. This structural test does
+not certify coverage of all trajectories: as for the discrete adapter,
+the caller must supply a complete enclosure family over the entire
+domain (UPPER evolution for all initial conditions).
+
+Each query selects all pieces whose certified clock ranges intersect
+the requested time window. A copy of each selected enclosure is
+restricted by a constraint on its absolute clock, with non-dyadic
+rational endpoints rounded outwards. The parameter-domain contractor
+preserves the original state, time, auxiliary and existing constraint
+maps. Only proven-empty sections are discarded. Scalar observations
+are evaluated on the resulting enclosure maps before their ranges are
+hulled. This avoids replacing a time section by the entire reach tube.
+If contraction cannot narrow a section, a wider valid enclosure is
+returned; no witness is inferred from an intersection alone.
+
+Both ordinary validated evolution paradigms return the same
+`Orbit<LabelledEnclosure>` type. The three-argument direct monitoring
+overloads select discrete semantics. Select continuous semantics
+explicitly using `satisfies(formula, orbit, time, options)` or
+`robustness(formula, orbit, time[, semantics], options)`, where
+`options` is an `STLContinuousMonitorOptions` object. The time can be an
+exact rational instant or a closed rational start-time interval
+(a two-element tuple in Python). Alternatively, pass the adapted
+continuous signal directly to the STL monitor, including its default
+options and smooth gradient interface. Smooth robustness remains the
+finite relative-delay grid objective, not a certified smooth extremum
+over all physical times. Standard validated monitoring uses time cells
+and point witnesses as in STL. Hybrid clocks and discontinuities require
+a separate semantics and are not accepted by this adapter.

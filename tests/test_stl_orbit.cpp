@@ -29,7 +29,9 @@
 #include <stdexcept>
 
 #include "ariadne-testing.hpp"
+#include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
+#include "integration/integrator.hpp"
 #include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
 
@@ -183,6 +185,96 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         }
         ARIADNE_TESTING_PROVE(rejected);
     }
+    void test_validated_continuous_orbit() {
+        const RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        const TaylorPicardIntegrator integrator(StepMaximumError(1e-6_pr));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        evolver.configuration().set_maximum_step_size(0.25);
+        evolver.configuration().set_enable_reconditioning(false);
+        const auto initial = evolver.enclosure(ExactBoxType({{0, 0.125_x}}));
+        const auto orbit = evolver.orbit(initial, Real(0.5_x), Semantics::UPPER);
+        const auto signal = make_continuous_stl_signal(orbit);
+        ARIADNE_TESTING_PROVE(signal.domain().lower_bound() == 0);
+        ARIADNE_TESTING_PROVE(signal.domain().upper_bound() == Rational(1, 2));
+        const auto f = make_function(signal.space(), RealExpression(x));
+        const auto mid = signal.evaluate_range(f, Rational(1, 4));
+        ARIADNE_TESTING_PROVE(mid.lower_raw() <= 0.25_x);
+        ARIADNE_TESTING_PROVE(mid.upper_raw() >= 0.375_x);
+        ARIADNE_TESTING_PROVE(mid.lower_raw() > 0.234375_x);
+        ARIADNE_TESTING_PROVE(mid.upper_raw() < 0.390625_x);
+        const auto third = signal.evaluate_range(f, Rational(1, 3));
+        ARIADNE_TESTING_PROVE(Rational(third.lower_raw()) <= Rational(1, 3));
+        ARIADNE_TESTING_PROVE(Rational(third.upper_raw()) >= Rational(11, 24));
+        ARIADNE_TESTING_PROVE(third.lower_raw() > 0.3125_x);
+        ARIADNE_TESTING_PROVE(third.upper_raw() < 0.5_x);
+        const RationalInterval window(Rational(1, 8), Rational(3, 8));
+        const auto interval = signal.evaluate_range(f, window);
+        ARIADNE_TESTING_PROVE(interval.lower_raw() <= 0.125_x);
+        ARIADNE_TESTING_PROVE(interval.upper_raw() >= 0.5_x);
+        ARIADNE_TESTING_PROVE(interval.lower_raw() > 0.109375_x);
+        ARIADNE_TESTING_PROVE(interval.upper_raw() < 0.515625_x);
+        const auto box = signal.range(window).bounding_box();
+        ARIADNE_TESTING_PROVE(box[0].lower_bound().raw() <= 0.125_x);
+        ARIADNE_TESTING_PROVE(box[0].upper_bound().raw() >= 0.5_x);
+        const auto at_end = signal.evaluate(Rational(1, 2)).bounding_box();
+        ARIADNE_TESTING_PROVE(at_end[0].lower_bound().raw() > 0.484375_x);
+        ARIADNE_TESTING_PROVE(at_end[0].upper_bound().raw() < 0.640625_x);
+
+        const STLContinuousMonitorOptions options(Rational(1, 8));
+        const auto safe = G(predicate(RealExpression(x) > -1), {0, Rational(1, 2)});
+        const auto goal = F(predicate(RealExpression(x) > Real(0.375_x)), {0, Rational(1, 2)});
+        ARIADNE_TESTING_PROVE(definitely(satisfies(safe, orbit, Rational(0), options)));
+        ARIADNE_TESTING_PROVE(definitely(satisfies(goal, orbit, Rational(0), options)));
+        const auto margin = robustness(safe, orbit, Rational(0), options);
+        ARIADNE_TESTING_PROVE(margin.lower_raw() <= 1);
+        ARIADNE_TESTING_PROVE(margin.upper_raw() >= 1.125_x);
+        ARIADNE_TESTING_PROVE(margin.lower_raw() > 0.984375_x);
+        ARIADNE_TESTING_PROVE(margin.upper_raw() < 1.140625_x);
+        const auto atom = predicate(RealExpression(x) > 0);
+        ARIADNE_TESTING_PROVE(definitely(satisfies(atom, orbit, window, options)));
+        const auto uncertain = predicate(RealExpression(x) >= Real(0.3125_x));
+        const auto evidence = satisfies(uncertain, orbit, Rational(1, 4), options);
+        ARIADNE_TESTING_PROVE(!definitely(evidence) && possibly(evidence));
+        ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, Rational(0), STLSmoothSemantics(2), options),
+                                    robustness(safe, signal, Rational(0), STLSmoothSemantics(2), options));
+        ARIADNE_TESTING_EXPECT_SAME(robustness(atom, orbit, window, STLStandardSemantics(), options),
+                                    robustness(atom, signal, window, options));
+        ARIADNE_TESTING_EXPECT_SAME(robustness(atom, orbit, window, STLSmoothSemantics(2), options),
+                                    robustness(atom, signal, window, STLSmoothSemantics(2), options));
+
+        const auto resumed = evolver.orbit(orbit.final()[0], Real(0.25_x), Semantics::UPPER);
+        const auto resumed_signal = make_continuous_stl_signal(resumed);
+        ARIADNE_TESTING_PROVE(resumed_signal.domain().lower_bound() == Rational(1, 2));
+        ARIADNE_TESTING_PROVE(resumed_signal.domain().upper_bound() == Rational(3, 4));
+        const auto zero = evolver.orbit(initial, Real(0), Semantics::UPPER);
+        const auto zero_signal = make_continuous_stl_signal(zero);
+        ARIADNE_TESTING_PROVE(zero_signal.domain().upper_bound() == 0);
+
+        Orbit<LabelledEnclosure> missing(orbit.initial());
+        missing.adjoin_final(orbit.final());
+        Bool rejected = false;
+        try {
+            (void)make_continuous_stl_signal(missing);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        ARIADNE_TESTING_PROVE(rejected);
+        rejected = false;
+        try {
+            (void)signal.evaluate(Rational(3, 4));
+        } catch (const std::out_of_range&) {
+            rejected = true;
+        }
+        ARIADNE_TESTING_PROVE(rejected);
+        rejected = false;
+        try {
+            (void)make_discrete_stl_signal(orbit);
+        } catch (const std::invalid_argument&) {
+            rejected = true;
+        }
+        ARIADNE_TESTING_PROVE(rejected);
+    }
 };
 
 int main(int argc, char** argv) {
@@ -190,5 +282,6 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_sampled_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_single_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_discrete_orbit);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

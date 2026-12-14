@@ -299,8 +299,48 @@ Rational stl_orbit_time(const pybind11::object& t) {
     return t.cast<Rational>();
 }
 
+RationalInterval stl_orbit_interval(const pybind11::object& time) {
+    const auto sequence = time.cast<pybind11::sequence>();
+    if (sequence.size() != 2u) {
+        throw pybind11::value_error("STL start-time interval requires two endpoints");
+    }
+    return RationalInterval(stl_orbit_time(sequence[0]), stl_orbit_time(sequence[1]));
+}
+
+bool stl_orbit_has_interval(const pybind11::object& time) {
+    return pybind11::isinstance<pybind11::tuple>(time) || pybind11::isinstance<pybind11::list>(time);
+}
+
 void export_stl_orbit(pybind11::module& module) {
     namespace py = pybind11;
+    py::class_<STLContinuousOrbitSignal, ContinuousTimeSignalInterface<ValidatedTag>>(module, "STLContinuousOrbitSignal");
+    module.def("make_continuous_stl_signal", [](const Orbit<LabelledEnclosure>& orbit) {
+        return make_continuous_stl_signal(orbit);
+    }, py::arg("orbit"));
+    module.def("satisfies", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLContinuousMonitorOptions& options) {
+        if (stl_orbit_has_interval(time)) {
+            return satisfies(formula, orbit, stl_orbit_interval(time), options);
+        }
+        return satisfies(formula, orbit, stl_orbit_time(time), options);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("options"));
+    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLContinuousMonitorOptions& options) {
+        if (stl_orbit_has_interval(time)) {
+            return robustness(formula, orbit, stl_orbit_interval(time), options);
+        }
+        return robustness(formula, orbit, stl_orbit_time(time), options);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("options"));
+    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
+        if (stl_orbit_has_interval(time)) {
+            return robustness(formula, orbit, stl_orbit_interval(time), semantics, options);
+        }
+        return robustness(formula, orbit, stl_orbit_time(time), semantics, options);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"), py::arg("options"));
+    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
+        if (stl_orbit_has_interval(time)) {
+            return robustness(formula, orbit, stl_orbit_interval(time), semantics, options);
+        }
+        return robustness(formula, orbit, stl_orbit_time(time), semantics, options);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"), py::arg("options"));
     py::class_<STLDiscreteOrbitSignal, DiscreteTimeSignalInterface<ValidatedTag>>(module, "STLDiscreteOrbitSignal");
     module.def("make_discrete_stl_signal", &make_discrete_stl_signal, py::arg("orbit"));
     module.def("satisfies", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time) {

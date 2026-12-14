@@ -28,6 +28,7 @@
 
 #include "reasoning/stl_orbit.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <stdexcept>
 
@@ -224,12 +225,15 @@ STLDiscreteOrbitSignal::ValueType STLDiscreteOrbitSignal::evaluate(const Integer
     return stl_compact_set(hull);
 }
 
-FloatDPBounds STLDiscreteOrbitSignal::evaluate_range(const EffectiveScalarMultivariateFunction& f, SizeType i) const {
-    if (f.argument_size() != _space.dimension()) {
-        throw std::invalid_argument("STL discrete orbit observation dimension mismatch");
+namespace {
+
+FloatDPBounds enclosure_observation_hull(const EffectiveScalarMultivariateFunction& f, const RealSpace& space,
+                                         const std::vector<LabelledEnclosure>& pieces) {
+    if (f.argument_size() != space.dimension()) {
+        throw std::invalid_argument("STL orbit observation dimension mismatch");
     }
     std::optional<FloatDPBounds> hull;
-    for (const auto& enclosure : _groups.at(step(i))) {
+    for (const auto& enclosure : pieces) {
         const auto range = enclosure.range_of(f, EnclosureFunctionArguments::STATE_AUXILIARY);
         if (definitely(range.is_empty())) {
             continue;
@@ -237,15 +241,21 @@ FloatDPBounds STLDiscreteOrbitSignal::evaluate_range(const EffectiveScalarMultiv
         const auto l = range.lower_bound().raw();
         const auto u = range.upper_bound().raw();
         if (is_nan(l) || is_nan(u) || l > u) {
-            throw std::invalid_argument("Invalid STL discrete orbit observation range");
+            throw std::invalid_argument("Invalid STL orbit observation range");
         }
         hull = hull ? FloatDPBounds(min(hull->lower_raw(), l), max(hull->upper_raw(), u))
                     : FloatDPBounds(l, u);
     }
     if (!hull) {
-        throw std::invalid_argument("STL discrete orbit observation has no nonempty enclosure");
+        throw std::invalid_argument("STL orbit observation has no nonempty enclosure");
     }
     return *hull;
+}
+
+} // namespace
+
+FloatDPBounds STLDiscreteOrbitSignal::evaluate_range(const EffectiveScalarMultivariateFunction& f, SizeType i) const {
+    return enclosure_observation_hull(f, _space, _groups.at(step(i)));
 }
 
 STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>& orbit) {
@@ -261,6 +271,185 @@ FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosur
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLSmoothSemantics& semantics) {
     return robustness(formula, make_discrete_stl_signal(orbit), time, semantics);
+}
+
+namespace {
+
+RationalInterval enclosure_clock_range(const LabelledEnclosure& enclosure) {
+    const auto clock = enclosure.time_function().range();
+    const auto l = clock.lower_bound().raw();
+    const auto u = clock.upper_bound().raw();
+    if (!is_finite(l) || !is_finite(u) || l > u) {
+        throw std::invalid_argument("STL continuous orbit requires finite nonempty clock ranges");
+    }
+    return RationalInterval(Rational(l), Rational(u));
+}
+
+Rational singleton_clock(const LabelledEnclosure& enclosure) {
+    const auto clock = enclosure_clock_range(enclosure);
+    if (clock.lower_bound() != clock.upper_bound()) {
+        throw std::invalid_argument("STL continuous orbit requires exact singleton endpoint clocks");
+    }
+    return clock.lower_bound();
+}
+
+} // namespace
+
+STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit)
+    : _space(orbit.initial().state_auxiliary_space()), _domain(Rational(0), Rational(0)) {
+    auto initial = orbit.initial();
+    if (definitely(initial.is_empty())) {
+        throw std::invalid_argument("STL continuous orbit has an empty initial enclosure");
+    }
+    const Rational start = singleton_clock(initial);
+    const auto add = [this](const LabelledEnclosure& enclosure) {
+        if (enclosure.state_auxiliary_space() != _space) {
+            throw std::invalid_argument("STL continuous orbit variable space mismatch");
+        }
+        auto copy = enclosure;
+        if (!definitely(copy.is_empty())) {
+            _pieces.push_back({enclosure_clock_range(copy), std::move(copy)});
+        }
+    };
+    add(orbit.initial());
+    for (const auto& enclosure: orbit.reach()) {
+        add(enclosure);
+    }
+    std::optional<Rational> terminal;
+    for (const auto& enclosure: orbit.final()) {
+        auto copy = enclosure;
+        if (definitely(copy.is_empty())) {
+            continue;
+        }
+        const Rational t = singleton_clock(copy);
+        if (terminal && t != *terminal) {
+            throw std::invalid_argument("STL continuous orbit has inconsistent final clocks");
+        }
+        terminal = t;
+        add(copy);
+    }
+    if (!terminal || *terminal < start) {
+        throw std::invalid_argument("STL continuous orbit requires a common nonempty final time");
+    }
+    _domain = RationalInterval(start, *terminal);
+    std::sort(_pieces.begin(), _pieces.end(), [](const Piece& lhs, const Piece& rhs) {
+        return lhs.clock.lower_bound() < rhs.clock.lower_bound();
+    });
+    // The union of outer clock ranges must at least cover the advertised
+    // domain. This is necessary, not sufficient, for full trajectory coverage.
+    Rational covered = start;
+    for (const auto& piece: _pieces) {
+        if (piece.clock.lower_bound() > covered) {
+            break;
+        }
+        if (piece.clock.upper_bound() > covered) {
+            covered = piece.clock.upper_bound();
+        }
+        if (covered >= *terminal) {
+            break;
+        }
+    }
+    if (covered < *terminal) {
+        throw std::invalid_argument("STL continuous orbit has a gap in its clock ranges");
+    }
+}
+
+std::vector<LabelledEnclosure> STLContinuousOrbitSignal::sections(const RationalInterval& time) const {
+    const Rational l = time.lower_bound();
+    const Rational u = time.upper_bound();
+    if (!is_finite(l) || !is_finite(u) || l > u) {
+        throw std::invalid_argument("STL continuous orbit requires a finite nonempty time query");
+    }
+    if (l < _domain.lower_bound() || u > _domain.upper_bound()) {
+        throw std::out_of_range("STL continuous orbit time outside its domain");
+    }
+    // A non-dyadic rational is enclosed by directed rounding, never
+    // replaced by a rounded singleton which could omit the requested time.
+    const FloatDPBounds window(l, u, dp);
+    std::vector<LabelledEnclosure> result;
+    for (const auto& piece: _pieces) {
+        if (piece.clock.lower_bound() > u) {
+            break;
+        }
+        if (piece.clock.upper_bound() < l) {
+            continue;
+        }
+        auto section = piece.enclosure;
+        if (piece.clock.lower_bound() < l || piece.clock.upper_bound() > u) {
+            const SizeType n = section.state_dimension();
+            const auto clock = EffectiveScalarMultivariateFunction::coordinate(n + 1u, n);
+            section.new_state_time_constraint(ValidatedConstraint(
+                ExactNumber(window.lower_raw()), clock, ExactNumber(window.upper_raw())));
+        }
+        // is_empty contracts the parameter box with all constraints. Only
+        // certified empty sections may be dropped; unknown ones are retained.
+        if (!definitely(section.is_empty())) {
+            result.push_back(std::move(section));
+        }
+    }
+    if (result.empty()) {
+        throw std::invalid_argument("STL continuous orbit has no enclosure for the requested time");
+    }
+    return result;
+}
+
+STLContinuousOrbitSignal::ValueType STLContinuousOrbitSignal::evaluate(const Rational& time) const {
+    return range(RationalInterval(time, time));
+}
+STLContinuousOrbitSignal::ValueType STLContinuousOrbitSignal::range(const RationalInterval& time) const {
+    const auto pieces = sections(time);
+    FloatDPExactBox box(_space.dimension());
+    for (SizeType i = 0; i < _space.dimension(); ++i) {
+        const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(_space.dimension(), i);
+        const auto bounds = enclosure_observation_hull(coordinate, _space, pieces);
+        if (!is_finite(bounds.lower_raw()) || !is_finite(bounds.upper_raw())) {
+            throw std::invalid_argument("STL continuous orbit requires bounded state boxes");
+        }
+        box[i] = FloatDPExactInterval(bounds.lower_raw(), bounds.upper_raw());
+    }
+    return stl_compact_set(box);
+}
+FloatDPBounds STLContinuousOrbitSignal::evaluate_range(const EffectiveScalarMultivariateFunction& f, const Rational& time) const {
+    return evaluate_range(f, RationalInterval(time, time));
+}
+FloatDPBounds STLContinuousOrbitSignal::evaluate_range(const EffectiveScalarMultivariateFunction& f, const RationalInterval& time) const {
+    return enclosure_observation_hull(f, _space, sections(time));
+}
+
+STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosure>& orbit) {
+    return STLContinuousOrbitSignal(orbit);
+}
+ValidatedKleenean satisfies(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
+                            const STLContinuousMonitorOptions& options) {
+    return satisfies(formula, make_continuous_stl_signal(orbit), time, options);
+}
+ValidatedKleenean satisfies(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
+                            const STLContinuousMonitorOptions& options) {
+    return satisfies(formula, make_continuous_stl_signal(orbit), time, options);
+}
+FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
+                         const STLContinuousMonitorOptions& options) {
+    return robustness(formula, make_continuous_stl_signal(orbit), time, options);
+}
+FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
+                         const STLContinuousMonitorOptions& options) {
+    return robustness(formula, make_continuous_stl_signal(orbit), time, options);
+}
+FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
+                         const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
+    return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
+}
+FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
+                         const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
+    return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
+}
+FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
+                         const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
+    return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
+}
+FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
+                         const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
+    return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
 }
 
 } // namespace Ariadne

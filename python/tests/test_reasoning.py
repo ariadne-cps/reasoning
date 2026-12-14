@@ -152,9 +152,38 @@ def test_stl_validated_discrete_orbit():
     assert direct.upper().raw().get_d() == adapted.upper().raw().get_d()
 
 
+def test_stl_validated_continuous_orbit():
+    x = a.RealVariable("x")
+    equation = a.OrdinaryDifferentialAlgebraicEquation([a.dot(x) << 1])
+    evolver = a.ContinuousTimeEvolver[a.ValidatedTag](equation, a.TaylorPicardIntegrator(1e-6))
+    evolver.configuration().set_maximum_step_size(0.25)
+    box = a.FloatDPExactBox([(a.FloatDP(0, a.dp), a.FloatDP(a.Rational(1, 8), a.dp))])
+    orbit = evolver.orbit(evolver.enclosure(box), a.Real(1)/2, a.Semantics.UPPER)
+    signal = a.make_continuous_stl_signal(orbit)
+    assert signal.domain() == (a.Rational(0), a.Rational(1, 2))
+    options = a.STLContinuousMonitorOptions(a.Rational(1, 8))
+    safe = a.G(a.predicate(a.RealExpression(x) > a.Real(-1)), (0, a.Rational(1, 2)))
+    assert a.definitely(a.satisfies(safe, orbit, 0, options))
+    margin = a.robustness(safe, orbit, 0, options)
+    assert 0.984375 < margin.lower().raw().get_d() <= 1
+    assert 1.125 <= margin.upper().raw().get_d() < 1.140625
+    atom = a.predicate(a.RealExpression(x) > a.Real(0))
+    window = (a.Rational(1, 8), a.Rational(3, 8))
+    assert a.definitely(a.satisfies(atom, orbit, window, options))
+    result = a.robustness(atom, orbit, window, a.STLStandardSemantics(), options)
+    assert 0.109375 < result.lower().raw().get_d() <= 0.125
+    assert 0.5 <= result.upper().raw().get_d() < 0.515625
+    smooth = a.STLSmoothSemantics(2)
+    direct = a.robustness(safe, orbit, 0, smooth, options)
+    adapted = a.robustness(safe, signal, 0, smooth, options)
+    assert direct.lower().raw().get_d() == adapted.lower().raw().get_d()
+    assert direct.upper().raw().get_d() == adapted.upper().raw().get_d()
+
+
 if __name__ == "__main__":
     test_reasoning_bindings()
     test_generic_labelled_paving_values()
     test_hybrid_reachability_analyser()
     test_stl_approximate_orbit()
     test_stl_validated_discrete_orbit()
+    test_stl_validated_continuous_orbit()

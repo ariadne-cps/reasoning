@@ -111,6 +111,64 @@ FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, con
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&,
                          const STLSmoothSemantics&);
 
+/** @brief A finite continuous-time enclosure oracle backed by a snapshot of a complete ordinary orbit.
+ *
+ * The clock must have a certified singleton value on the initial and all
+ * final enclosures. The outer clock ranges must have no gaps. This is a
+ * structural check, not a proof of trajectory coverage: the caller must
+ * supply an enclosure of a nonempty family defined throughout the domain.
+ * For all initial conditions, use a complete UPPER continuous evolution.
+ * Point and interval observations restrict each candidate enclosure by
+ * its absolute clock before evaluating the original state/auxiliary maps.
+ */
+class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<ValidatedTag> {
+    struct Piece {
+        RationalInterval clock;
+        LabelledEnclosure enclosure;
+    };
+
+    RealSpace _space;
+    RationalInterval _domain;
+    std::vector<Piece> _pieces;
+
+    std::vector<LabelledEnclosure> sections(const RationalInterval&) const;
+
+  public:
+    /** @brief Snapshot the initial, reach and final enclosures with their absolute clocks. */
+    explicit STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&);
+    /** @brief Ordered observed state and auxiliary variables. */
+    const RealSpace& space() const override { return _space; }
+    /** @brief Common closed physical-time domain. */
+    RationalInterval domain() const override { return _domain; }
+    /** @brief Enclose states and auxiliary values at one physical time. */
+    ValueType evaluate(const Rational&) const override;
+    /** @brief Enclose states and auxiliary values over a closed physical-time interval. */
+    ValueType range(const RationalInterval&) const override;
+    /** @brief Enclose a scalar observation at one physical time. */
+    FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction&, const Rational&) const override;
+    /** @brief Enclose a scalar observation over a closed physical-time interval. */
+    FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction&, const RationalInterval&) const override;
+};
+
+/** @brief Adapt a complete validated ordinary continuous orbit. */
+STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosure>&);
+/** @brief Select continuous monitoring explicitly; no-options overloads select discrete monitoring. */
+ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLContinuousMonitorOptions&);
+/** @brief Enclose continuous satisfaction uniformly over a start-time interval. */
+ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLContinuousMonitorOptions&);
+/** @brief Enclose standard continuous robustness at one physical time. */
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLContinuousMonitorOptions&);
+/** @brief Enclose standard continuous robustness uniformly over start times. */
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLContinuousMonitorOptions&);
+/** @brief Enclose explicit standard continuous robustness at one physical time. */
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLStandardSemantics&, const STLContinuousMonitorOptions&);
+/** @brief Enclose explicit standard continuous robustness uniformly over start times. */
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLStandardSemantics&, const STLContinuousMonitorOptions&);
+/** @brief Enclose conventional smooth robustness on the finite relative-delay grid. */
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLSmoothSemantics&, const STLContinuousMonitorOptions&);
+/** @brief Enclose conventional smooth grid robustness uniformly over start times. */
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLSmoothSemantics&, const STLContinuousMonitorOptions&);
+
 } // namespace Ariadne
 
 #endif // ARIADNE_REASONING_STL_ORBIT_HPP
