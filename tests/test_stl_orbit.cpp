@@ -90,6 +90,27 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(rejected);
     }
 
+    void test_approximate_time_domain_dispatch() {
+        RealVariable x("x");
+        const RealSpace space({x});
+        const auto point = [&space](int value) {
+            return LabelledPoint<FloatDPApproximation>(space,
+                FloatDPApproximationPoint(Vector<FloatDPApproximation>{FloatDPApproximation(value, dp)}));
+        };
+        STLApproximateOrbit discrete(List<LabelledPoint<FloatDPApproximation>>{point(1)}, OrbitTimeDomain::DISCRETE);
+        STLApproximateOrbit continuous(List<LabelledPoint<FloatDPApproximation>>{point(1)}, OrbitTimeDomain::CONTINUOUS);
+        discrete.insert(FloatDP(1, dp), point(3), 0);
+        continuous.insert(FloatDP(1, dp), point(3), 0);
+        const auto formula = F(predicate(RealExpression(x) >= 0), {Rational(1, 2), Rational(1, 2)});
+        const STLContinuousMonitorOptions options(Rational(1, 4));
+        ARIADNE_TESTING_PROVE(!satisfies(formula, discrete, 0, 0));
+        ARIADNE_TESTING_PROVE(!satisfies(formula, discrete, 0, 0, options));
+        ARIADNE_TESTING_PROVE(satisfies(formula, continuous, 0, 0));
+        ARIADNE_TESTING_PROVE(robustness(formula, continuous, 0, 0).raw() == 2);
+        ARIADNE_TESTING_PROVE(robustness(formula, continuous, 0, 0, options).raw() == 2);
+        ARIADNE_TESTING_PROVE(robustness(formula, continuous, 0, 0, STLSmoothSemantics(2), options).raw() == 2);
+    }
+
     void test_single_orbit() {
         RealVariable x("x");
         const RealSpace space({x});
@@ -139,6 +160,13 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(margin.lower_raw() > 0.9921875_x);
         ARIADNE_TESTING_PROVE(margin.upper_raw() >= 3);
         ARIADNE_TESTING_PROVE(margin.upper_raw() < 3.0078125_x);
+        const STLContinuousMonitorOptions options(Rational(1, 4));
+        const auto between_steps = F(predicate(RealExpression(x) > -2), {Rational(1, 2), Rational(1, 2)});
+        ARIADNE_TESTING_PROVE(!possibly(satisfies(between_steps, orbit, Rational(0), options)));
+        ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, Rational(0), options), margin);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+            (void)satisfies(safe, orbit, RationalInterval(Rational(0), Rational(0))));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)make_continuous_stl_signal(orbit));
         const auto uncertain = F(predicate(RealExpression(x) >= 2), {2, 2});
         const auto evidence = satisfies(uncertain, orbit, 0);
         ARIADNE_TESTING_PROVE(!definitely(evidence) && possibly(evidence));
@@ -225,6 +253,12 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto safe = G(predicate(RealExpression(x) > -1), {0, Rational(1, 2)});
         const auto goal = F(predicate(RealExpression(x) > Real(0.375_x)), {0, Rational(1, 2)});
         ARIADNE_TESTING_PROVE(definitely(satisfies(safe, orbit, Rational(0), options)));
+        ARIADNE_TESTING_PROVE(definitely(satisfies(safe, orbit, Rational(0))));
+        ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, Rational(0)), robustness(safe, signal, Rational(0)));
+        ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, Rational(0), STLSmoothSemantics(2)),
+                                    robustness(safe, signal, Rational(0), STLSmoothSemantics(2)));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+            (void)satisfies(safe, Orbit<LabelledEnclosure>(orbit.initial()), Rational(0)));
         ARIADNE_TESTING_PROVE(definitely(satisfies(goal, orbit, Rational(0), options)));
         const auto margin = robustness(safe, orbit, Rational(0), options);
         ARIADNE_TESTING_PROVE(margin.lower_raw() <= 1);
@@ -233,6 +267,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(margin.upper_raw() < 1.140625_x);
         const auto atom = predicate(RealExpression(x) > 0);
         ARIADNE_TESTING_PROVE(definitely(satisfies(atom, orbit, window, options)));
+        ARIADNE_TESTING_PROVE(definitely(satisfies(atom, orbit, window)));
         const auto uncertain = predicate(RealExpression(x) >= Real(0.3125_x));
         const auto evidence = satisfies(uncertain, orbit, Rational(1, 4), options);
         ARIADNE_TESTING_PROVE(!definitely(evidence) && possibly(evidence));
@@ -280,6 +315,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_stl_orbit");
     ARIADNE_TESTING_ADD_TEST(Fixture, test_sampled_orbit);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_approximate_time_domain_dispatch);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_single_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_discrete_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);

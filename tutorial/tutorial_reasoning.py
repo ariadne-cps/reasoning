@@ -17,6 +17,16 @@ from pyariadne_reasoning import (
     ContinuousTimeEvolver,
     ValidatedTag,
     dot,
+    TaylorPicardIntegrator,
+    FloatDPExactBox,
+    FloatDP,
+    dp,
+    Semantics,
+    RealExpression,
+    G,
+    predicate,
+    satisfies,
+    robustness,
 )
 
 
@@ -63,5 +73,20 @@ def verify_contracting_system_safety():
     return certificate
 
 
+def monitor_bounded_safety():
+    # Physical time is selected from the continuous orbit, not from options.
+    x = RealVariable("x")
+    flow = OrdinaryDifferentialAlgebraicEquation([dot(x) << 1])
+    picard = TaylorPicardIntegrator(1e-6)
+    evolver = ContinuousTimeEvolver[ValidatedTag](flow, picard)
+    evolver.configuration().set_maximum_step_size(0.25)
+    seed = evolver.enclosure(FloatDPExactBox([(FloatDP(0, dp), FloatDP("0.125", dp))]))
+    orbit = evolver.orbit(seed, Real(1) / 2, Semantics.UPPER)
+    property_formula = G(predicate(RealExpression(x) > Real(-1)), (0, Rational(1, 2)))
+    print("Bounded STL satisfaction:", satisfies(property_formula, orbit, 0))
+    print("Standard robustness:", robustness(property_formula, orbit, 0))
+
+
 if __name__ == "__main__":
     verify_contracting_system_safety()
+    monitor_bounded_safety()

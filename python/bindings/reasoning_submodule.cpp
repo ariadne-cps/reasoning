@@ -322,39 +322,27 @@ void export_stl_orbit(pybind11::module& module) {
             return satisfies(formula, orbit, stl_orbit_interval(time), options);
         }
         return satisfies(formula, orbit, stl_orbit_time(time), options);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("options"));
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("options") = STLContinuousMonitorOptions());
     module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLContinuousMonitorOptions& options) {
         if (stl_orbit_has_interval(time)) {
             return robustness(formula, orbit, stl_orbit_interval(time), options);
         }
         return robustness(formula, orbit, stl_orbit_time(time), options);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("options"));
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("options") = STLContinuousMonitorOptions());
     module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
         if (stl_orbit_has_interval(time)) {
             return robustness(formula, orbit, stl_orbit_interval(time), semantics, options);
         }
         return robustness(formula, orbit, stl_orbit_time(time), semantics, options);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"), py::arg("options"));
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"), py::arg("options") = STLContinuousMonitorOptions());
     module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
         if (stl_orbit_has_interval(time)) {
             return robustness(formula, orbit, stl_orbit_interval(time), semantics, options);
         }
         return robustness(formula, orbit, stl_orbit_time(time), semantics, options);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"), py::arg("options"));
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"), py::arg("options") = STLContinuousMonitorOptions());
     py::class_<STLDiscreteOrbitSignal, DiscreteTimeSignalInterface<ValidatedTag>>(module, "STLDiscreteOrbitSignal");
     module.def("make_discrete_stl_signal", &make_discrete_stl_signal, py::arg("orbit"));
-    module.def("satisfies", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time) {
-        return satisfies(formula, orbit, stl_orbit_time(time));
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"));
-    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time) {
-        return robustness(formula, orbit, stl_orbit_time(time));
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"));
-    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLStandardSemantics& semantics) {
-        return robustness(formula, orbit, stl_orbit_time(time), semantics);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"));
-    module.def("robustness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& time, const STLSmoothSemantics& semantics) {
-        return robustness(formula, orbit, stl_orbit_time(time), semantics);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"));
     module.def("make_sampled_stl_signal", [](STLApproximateOrbit& orbit, SizeType trajectory) {
         return make_sampled_stl_signal(orbit, trajectory);
     }, py::arg("orbit"), py::arg("trajectory"));
@@ -364,18 +352,18 @@ void export_stl_orbit(pybind11::module& module) {
     module.def("make_continuous_stl_signal", [](const ApproximateSTLSampledSignal& signal) {
         return make_continuous_stl_signal(signal);
     }, py::arg("signal"));
-    module.def("satisfies", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory) {
-        return satisfies(formula, orbit, stl_orbit_time(time), trajectory);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"));
-    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory) {
-        return robustness(formula, orbit, stl_orbit_time(time), trajectory);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"));
-    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory, const STLStandardSemantics& semantics) {
-        return robustness(formula, orbit, stl_orbit_time(time), trajectory, semantics);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"), py::arg("semantics"));
-    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory, const STLSmoothSemantics& semantics) {
-        return robustness(formula, orbit, stl_orbit_time(time), trajectory, semantics);
-    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"), py::arg("semantics"));
+    module.def("satisfies", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory, const STLContinuousMonitorOptions& options) {
+        return satisfies(formula, orbit, stl_orbit_time(time), trajectory, options);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"), py::arg("options") = STLContinuousMonitorOptions());
+    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory, const STLContinuousMonitorOptions& options) {
+        return robustness(formula, orbit, stl_orbit_time(time), trajectory, options);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"), py::arg("options") = STLContinuousMonitorOptions());
+    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory, const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
+        return robustness(formula, orbit, stl_orbit_time(time), trajectory, semantics, options);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"), py::arg("semantics"), py::arg("options") = STLContinuousMonitorOptions());
+    module.def("robustness", [](const STLFormula& formula, STLApproximateOrbit& orbit, const py::object& time, SizeType trajectory, const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
+        return robustness(formula, orbit, stl_orbit_time(time), trajectory, semantics, options);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("trajectory"), py::arg("semantics"), py::arg("options") = STLContinuousMonitorOptions());
 }
 } // namespace
 

@@ -54,8 +54,9 @@ FunctionalContinuousTimeSignal<ApproximateTag> make_continuous_stl_signal(STLApp
 
 /** @brief Evaluate satisfaction on the recorded samples of one labelled trajectory. */
 Bool satisfies(const STLFormula&, const Orbit<LabelledPoint<FloatDPApproximation>>&, const Rational&);
-/** @brief Evaluate satisfaction on the recorded samples of a selected trajectory. */
-Bool satisfies(const STLFormula&, STLApproximateOrbit&, const Rational&, SizeType trajectory);
+/** @brief Evaluate a selected trajectory using the declared time domain; unannotated trajectories use recorded samples. */
+Bool satisfies(const STLFormula&, STLApproximateOrbit&, const Rational&, SizeType trajectory,
+               const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 /** @brief Evaluate standard robustness on one labelled trajectory. */
 FloatDPApproximation robustness(const STLFormula&, const Orbit<LabelledPoint<FloatDPApproximation>>&, const Rational&,
                                 const STLStandardSemantics& = STLStandardSemantics());
@@ -64,10 +65,14 @@ FloatDPApproximation robustness(const STLFormula&, const Orbit<LabelledPoint<Flo
                                 const STLSmoothSemantics&);
 /** @brief Evaluate standard robustness on a selected trajectory. */
 FloatDPApproximation robustness(const STLFormula&, STLApproximateOrbit&, const Rational&, SizeType trajectory,
-                                const STLStandardSemantics& = STLStandardSemantics());
+                                const STLStandardSemantics& = STLStandardSemantics(),
+                                const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 /** @brief Evaluate smooth robustness on a selected trajectory. */
 FloatDPApproximation robustness(const STLFormula&, STLApproximateOrbit&, const Rational&, SizeType trajectory,
-                                const STLSmoothSemantics&);
+                                const STLSmoothSemantics&, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
+/** @brief Evaluate standard robustness with explicit numerical options. */
+FloatDPApproximation robustness(const STLFormula&, STLApproximateOrbit&, const Rational&, SizeType trajectory,
+                                const STLContinuousMonitorOptions&);
 
 /** @brief Snapshot of a finite discrete orbit, grouping all enclosure pieces by absolute integer clock.
  *
@@ -75,8 +80,8 @@ FloatDPApproximation robustness(const STLFormula&, STLApproximateOrbit&, const R
  * observation is evaluated on the original enclosure maps before taking
  * the hull across pieces. Complete coverage of the intended trajectories
  * is a caller precondition (in particular, use a complete UPPER orbit to
- * verify all trajectories of an initial set). Orbit does not retain
- * evolution semantics. Non-integral clocks and incomplete time domains
+ * verify all trajectories of an initial set). The generating semantics is
+ * metadata, not a certificate of coverage. Non-integral clocks and incomplete time domains
  * are rejected.
  */
 class STLDiscreteOrbitSignal final : public DiscreteTimeSignalInterface<ValidatedTag> {
@@ -102,12 +107,12 @@ class STLDiscreteOrbitSignal final : public DiscreteTimeSignalInterface<Validate
 
 /** @brief Adapt a complete validated discrete orbit without losing its clock information. */
 STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>&);
-/** @brief Enclose satisfaction on a complete discrete orbit at an absolute integer clock. */
+/** @brief Monitor at an instant using the declared time domain and default numerical options. */
 ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&);
-/** @brief Enclose standard robustness on a complete discrete orbit. */
+/** @brief Standard robustness using the declared time domain and default numerical options. */
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&,
                          const STLStandardSemantics& = STLStandardSemantics());
-/** @brief Enclose conventional smooth robustness on a complete discrete orbit. */
+/** @brief Smooth robustness using the declared time domain and default numerical options. */
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&,
                          const STLSmoothSemantics&);
 
@@ -152,22 +157,22 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
 
 /** @brief Adapt a complete validated ordinary continuous orbit. */
 STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosure>&);
-/** @brief Select continuous monitoring explicitly; no-options overloads select discrete monitoring. */
+/** @brief Monitor at an instant using the declared time domain; options affect continuous monitoring only. */
 ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLContinuousMonitorOptions&);
 /** @brief Enclose continuous satisfaction uniformly over a start-time interval. */
-ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLContinuousMonitorOptions&);
+ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 /** @brief Enclose standard continuous robustness at one physical time. */
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLContinuousMonitorOptions&);
 /** @brief Enclose standard continuous robustness uniformly over start times. */
-FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLContinuousMonitorOptions&);
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 /** @brief Enclose explicit standard continuous robustness at one physical time. */
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLStandardSemantics&, const STLContinuousMonitorOptions&);
 /** @brief Enclose explicit standard continuous robustness uniformly over start times. */
-FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLStandardSemantics&, const STLContinuousMonitorOptions&);
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLStandardSemantics&, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 /** @brief Enclose conventional smooth robustness on the finite relative-delay grid. */
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLSmoothSemantics&, const STLContinuousMonitorOptions&);
 /** @brief Enclose conventional smooth grid robustness uniformly over start times. */
-FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLSmoothSemantics&, const STLContinuousMonitorOptions&);
+FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const RationalInterval&, const STLSmoothSemantics&, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 
 } // namespace Ariadne
 

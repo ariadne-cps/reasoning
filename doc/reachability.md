@@ -100,7 +100,7 @@ encloses the objective for every represented trajectory.
 The caller must supply a complete enclosure family for the intended
 trajectory set. In particular, proving a property for all initial
 conditions requires an UPPER orbit covering the whole requested horizon.
-Orbit does not store the evolution semantics, and checking clock
+Orbit stores the generating semantics, but it does not certify coverage; checking clock
 contiguity is not a certificate of coverage of all initial conditions.
 LOWER or manually assembled orbits cannot be interpreted automatically
 as a proof for the complete initial set. ## Signal Temporal Logic on validated continuous orbits
@@ -127,16 +127,23 @@ If contraction cannot narrow a section, a wider valid enclosure is
 returned; no witness is inferred from an intersection alone.
 
 Both ordinary validated evolution paradigms return the same
-`Orbit<LabelledEnclosure>` type. The three-argument direct monitoring
-overloads select discrete semantics. Select continuous semantics
-explicitly using `satisfies(formula, orbit, time, options)` or
-`robustness(formula, orbit, time[, semantics], options)`, where
-`options` is an `STLContinuousMonitorOptions` object. The time can be an
-exact rational instant or a closed rational start-time interval
-(a two-element tuple in Python). Alternatively, pass the adapted
-continuous signal directly to the STL monitor, including its default
-options and smooth gradient interface. Smooth robustness remains the
-finite relative-delay grid objective, not a certified smooth extremum
-over all physical times. Standard validated monitoring uses time cells
-and point witnesses as in STL. Hybrid clocks and discontinuities require
-a separate semantics and are not accepted by this adapter.
+`Orbit<LabelledEnclosure>` type. Direct `satisfies(formula, orbit, time)`
+and `robustness(formula, orbit, time[, semantics])` select the monitor from
+`orbit.time_domain()`, not from the presence of numerical options. An
+optional `STLContinuousMonitorOptions` affects continuous monitoring only;
+discrete monitoring is unchanged. An interval of start times (a pair in
+Python) is supported only for continuous validated orbits. Direct validated
+monitoring rejects an unspecified domain; explicitly selected adapters may
+still be used for unannotated manual orbits, subject to their structural
+checks. They reject contradictory declared domains even at zero horizon.
+The selected approximate trajectory of a continuous orbit is interpreted
+as a piecewise-linear interpolant, not as a certified solution; discrete
+and unannotated approximate collections use recorded samples. Explicit
+interpolation of recorded samples remains available as a separate adapter.
+The generating UPPER/LOWER/NONE metadata does not yet change the signal-level
+result. It cannot alone certify coverage, nonemptiness or compatibility.
+Smooth robustness remains the finite relative-delay grid objective, not a
+certified smooth extremum over all physical times. Standard validated
+monitoring uses time cells and point witnesses as in STL. Hybrid clocks and
+discontinuities require a separate semantics and are not accepted by these
+ordinary adapters.

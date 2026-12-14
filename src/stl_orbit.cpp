@@ -110,7 +110,39 @@ FunctionalContinuousTimeSignal<ApproximateTag> make_continuous_stl_signal(STLApp
 Bool satisfies(const STLFormula& formula, const Orbit<LabelledPoint<FloatDPApproximation>>& orbit, const Rational& time) {
     return satisfies(formula, make_sampled_stl_signal(orbit), time);
 }
-Bool satisfies(const STLFormula& formula, STLApproximateOrbit& orbit, const Rational& time, SizeType trajectory) {
+namespace {
+
+bool approximate_continuous(const STLApproximateOrbit& orbit) {
+    switch (orbit.time_domain()) {
+        case OrbitTimeDomain::CONTINUOUS: return true;
+        case OrbitTimeDomain::DISCRETE:
+        case OrbitTimeDomain::UNSPECIFIED: return false;
+    }
+    throw std::invalid_argument("Unknown approximate STL orbit time domain");
+}
+
+bool validated_continuous(const Orbit<LabelledEnclosure>& orbit) {
+    switch (orbit.time_domain()) {
+        case OrbitTimeDomain::CONTINUOUS: return true;
+        case OrbitTimeDomain::DISCRETE: return false;
+        case OrbitTimeDomain::UNSPECIFIED: break;
+    }
+    throw std::invalid_argument("STL monitoring requires a declared validated orbit time domain");
+}
+
+void require_continuous_query(const Orbit<LabelledEnclosure>& orbit) {
+    if (!validated_continuous(orbit)) {
+        throw std::invalid_argument("A start-time interval requires a continuous STL orbit");
+    }
+}
+
+} // namespace
+
+Bool satisfies(const STLFormula& formula, STLApproximateOrbit& orbit, const Rational& time, SizeType trajectory,
+               const STLContinuousMonitorOptions& options) {
+    if (approximate_continuous(orbit)) {
+        return satisfies(formula, make_continuous_stl_signal(orbit, trajectory), time, options);
+    }
     return satisfies(formula, make_sampled_stl_signal(orbit, trajectory), time);
 }
 FloatDPApproximation robustness(const STLFormula& formula, const Orbit<LabelledPoint<FloatDPApproximation>>& orbit,
@@ -122,12 +154,25 @@ FloatDPApproximation robustness(const STLFormula& formula, const Orbit<LabelledP
     return robustness(formula, make_sampled_stl_signal(orbit), time, semantics);
 }
 FloatDPApproximation robustness(const STLFormula& formula, STLApproximateOrbit& orbit, const Rational& time,
-                                SizeType trajectory, const STLStandardSemantics& semantics) {
+                                SizeType trajectory, const STLStandardSemantics& semantics,
+                                const STLContinuousMonitorOptions& options) {
+    if (approximate_continuous(orbit)) {
+        return robustness(formula, make_continuous_stl_signal(orbit, trajectory), time, semantics, options);
+    }
     return robustness(formula, make_sampled_stl_signal(orbit, trajectory), time, semantics);
 }
 FloatDPApproximation robustness(const STLFormula& formula, STLApproximateOrbit& orbit, const Rational& time,
-                                SizeType trajectory, const STLSmoothSemantics& semantics) {
+                                SizeType trajectory, const STLSmoothSemantics& semantics,
+                                const STLContinuousMonitorOptions& options) {
+    if (approximate_continuous(orbit)) {
+        return robustness(formula, make_continuous_stl_signal(orbit, trajectory), time, semantics, options);
+    }
     return robustness(formula, make_sampled_stl_signal(orbit, trajectory), time, semantics);
+}
+
+FloatDPApproximation robustness(const STLFormula& formula, STLApproximateOrbit& orbit, const Rational& time,
+                                SizeType trajectory, const STLContinuousMonitorOptions& options) {
+    return robustness(formula, orbit, time, trajectory, STLStandardSemantics(), options);
 }
 
 namespace {
@@ -151,6 +196,9 @@ Integer discrete_clock(const LabelledEnclosure& enclosure) {
 
 STLDiscreteOrbitSignal::STLDiscreteOrbitSignal(const Orbit<LabelledEnclosure>& orbit)
     : _space(orbit.initial().state_auxiliary_space()), _first(discrete_clock(orbit.initial())) {
+    if (orbit.time_domain() == OrbitTimeDomain::CONTINUOUS) {
+        throw std::invalid_argument("Cannot adapt a declared continuous orbit as discrete");
+    }
     if (definitely(orbit.initial().is_empty())) {
         throw std::invalid_argument("STL discrete orbit has an empty initial enclosure");
     }
@@ -262,15 +310,15 @@ STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>& 
     return STLDiscreteOrbitSignal(orbit);
 }
 ValidatedKleenean satisfies(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time) {
-    return satisfies(formula, make_discrete_stl_signal(orbit), time);
+    return satisfies(formula, orbit, time, STLContinuousMonitorOptions());
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLStandardSemantics& semantics) {
-    return robustness(formula, make_discrete_stl_signal(orbit), time, semantics);
+    return robustness(formula, orbit, time, semantics, STLContinuousMonitorOptions());
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLSmoothSemantics& semantics) {
-    return robustness(formula, make_discrete_stl_signal(orbit), time, semantics);
+    return robustness(formula, orbit, time, semantics, STLContinuousMonitorOptions());
 }
 
 namespace {
@@ -297,6 +345,9 @@ Rational singleton_clock(const LabelledEnclosure& enclosure) {
 
 STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit)
     : _space(orbit.initial().state_auxiliary_space()), _domain(Rational(0), Rational(0)) {
+    if (orbit.time_domain() == OrbitTimeDomain::DISCRETE) {
+        throw std::invalid_argument("Cannot adapt a declared discrete orbit as continuous");
+    }
     auto initial = orbit.initial();
     if (definitely(initial.is_empty())) {
         throw std::invalid_argument("STL continuous orbit has an empty initial enclosure");
@@ -421,34 +472,46 @@ STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosur
 }
 ValidatedKleenean satisfies(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                             const STLContinuousMonitorOptions& options) {
+    if (!validated_continuous(orbit)) {
+        return satisfies(formula, make_discrete_stl_signal(orbit), time);
+    }
     return satisfies(formula, make_continuous_stl_signal(orbit), time, options);
 }
 ValidatedKleenean satisfies(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
                             const STLContinuousMonitorOptions& options) {
+    require_continuous_query(orbit);
     return satisfies(formula, make_continuous_stl_signal(orbit), time, options);
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLContinuousMonitorOptions& options) {
-    return robustness(formula, make_continuous_stl_signal(orbit), time, options);
+    return robustness(formula, orbit, time, STLStandardSemantics(), options);
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
                          const STLContinuousMonitorOptions& options) {
-    return robustness(formula, make_continuous_stl_signal(orbit), time, options);
+    return robustness(formula, orbit, time, STLStandardSemantics(), options);
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
+    if (!validated_continuous(orbit)) {
+        return robustness(formula, make_discrete_stl_signal(orbit), time, semantics);
+    }
     return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
                          const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
+    require_continuous_query(orbit);
     return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
+    if (!validated_continuous(orbit)) {
+        return robustness(formula, make_discrete_stl_signal(orbit), time, semantics);
+    }
     return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
                          const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
+    require_continuous_query(orbit);
     return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
 }
 
