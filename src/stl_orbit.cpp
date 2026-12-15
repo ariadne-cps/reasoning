@@ -470,17 +470,126 @@ FloatDPBounds STLContinuousOrbitSignal::evaluate_range(const EffectiveScalarMult
 STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosure>& orbit) {
     return STLContinuousOrbitSignal(orbit);
 }
+namespace {
+
+// Only state formulae can be evaluated on one witness without stitching
+// together independently certified enclosures at different times.
+bool is_state_formula(const STLFormula& formula) {
+    switch (formula.kind()) {
+        case STLFormulaKind::TrueConstant:
+        case STLFormulaKind::FalseConstant:
+        case STLFormulaKind::Atom:
+            return true;
+        case STLFormulaKind::Not:
+            return is_state_formula(formula.child(0));
+        case STLFormulaKind::And:
+        case STLFormulaKind::Or:
+            return is_state_formula(formula.child(0)) && is_state_formula(formula.child(1));
+        default:
+            return false;
+    }
+}
+
+// A LOWER terminal enclosure retains a reachable witness at its absolute
+// singleton clock. Unlike a reach piece, it also witnesses continuation
+// through the orbit's advertised final time. Never narrow such an
+// enclosure to another time: that could discard its existence witness.
+bool lower_terminal_refutes(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit,
+                            const Rational& time, const Rational& terminal,
+                            const STLContinuousMonitorOptions& options) {
+    const STLFormula* state = &formula;
+    if (formula.kind() == STLFormulaKind::Always) {
+        if (!formula.interval().contains(terminal - time)) {
+            return false;
+        }
+        state = &formula.child(0);
+    } else if (terminal != time) {
+        return false;
+    }
+    if (!is_state_formula(*state)) {
+        return false;
+    }
+    for (const auto& enclosure: orbit.final()) {
+        if (definitely(enclosure.is_empty())) {
+            continue;
+        }
+        if (singleton_clock(enclosure) != terminal) {
+            continue;
+        }
+        Orbit<LabelledEnclosure> witness(enclosure, orbit.time_domain_type(), Semantics::NONE);
+        witness.adjoin_final(enclosure);
+        // Explicit signal adapters evaluate the whole witness enclosure.
+        // No claim about membership of an arbitrary point in it is made.
+        const auto evidence = validated_continuous(orbit)
+            ? satisfies(*state, make_continuous_stl_signal(witness), terminal, options)
+            : satisfies(*state, make_discrete_stl_signal(witness), terminal);
+        if (!possibly(evidence)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+ValidatedKleenean interpret_orbit_satisfaction(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit,
+                                               const RationalInterval& time, const Rational& start, const Rational& terminal,
+                                               const STLContinuousMonitorOptions& options,
+                                               const ValidatedKleenean& envelope_evidence) {
+    switch (orbit.semantics()) {
+        case Semantics::UPPER:
+            // Coverage of the observed prefix and a nonempty target family
+            // remain caller preconditions. The STL monitor propagates missing
+            // temporal observations as unknown. Uniform falsity is stronger
+            // than a single possibly spurious violating piece.
+            return envelope_evidence;
+        case Semantics::LOWER:
+            // A terminal witness does not certify extension beyond its
+            // final clock, nor its history before the initial clock.
+            if (time.lower_bound() == time.upper_bound() &&
+                time.lower_bound() >= start && time.upper_bound() + formula.horizon() <= terminal &&
+                lower_terminal_refutes(formula, orbit, time.lower_bound(), terminal, options)) {
+                return ValidatedKleenean(false);
+            }
+            break;
+        case Semantics::NONE:
+            break;
+        default:
+            throw std::invalid_argument("Unknown validated STL orbit semantics");
+    }
+    return ValidatedKleenean(LogicalValue::INDETERMINATE);
+}
+
+FloatDPBounds interpret_orbit_robustness(const Orbit<LabelledEnclosure>& orbit, const FloatDPBounds& envelope) {
+    switch (orbit.semantics()) {
+        case Semantics::UPPER:
+            return envelope;
+        case Semantics::LOWER:
+        case Semantics::NONE:
+            // No enclosure of all target trajectories can be inferred.
+            return FloatDPBounds(-FloatDP::inf(dp), FloatDP::inf(dp));
+        default:
+            throw std::invalid_argument("Unknown validated STL orbit semantics");
+    }
+}
+
+} // namespace
+
 ValidatedKleenean satisfies(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                             const STLContinuousMonitorOptions& options) {
     if (!validated_continuous(orbit)) {
-        return satisfies(formula, make_discrete_stl_signal(orbit), time);
+        const auto signal = make_discrete_stl_signal(orbit);
+        const auto evidence = satisfies(formula, signal, time);
+        return interpret_orbit_satisfaction(formula, orbit, RationalInterval(time, time),
+                                            signal.time(0), signal.time(signal.size() - 1), options, evidence);
     }
-    return satisfies(formula, make_continuous_stl_signal(orbit), time, options);
+    return satisfies(formula, orbit, RationalInterval(time, time), options);
 }
 ValidatedKleenean satisfies(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
                             const STLContinuousMonitorOptions& options) {
     require_continuous_query(orbit);
-    return satisfies(formula, make_continuous_stl_signal(orbit), time, options);
+    const auto signal = make_continuous_stl_signal(orbit);
+    const auto evidence = satisfies(formula, signal, time, options);
+    return interpret_orbit_satisfaction(formula, orbit, time, signal.domain().lower_bound(),
+                                        signal.domain().upper_bound(), options, evidence);
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLContinuousMonitorOptions& options) {
@@ -493,26 +602,26 @@ FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosur
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
     if (!validated_continuous(orbit)) {
-        return robustness(formula, make_discrete_stl_signal(orbit), time, semantics);
+        return interpret_orbit_robustness(orbit, robustness(formula, make_discrete_stl_signal(orbit), time, semantics));
     }
-    return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
+    return interpret_orbit_robustness(orbit, robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options));
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
                          const STLStandardSemantics& semantics, const STLContinuousMonitorOptions& options) {
     require_continuous_query(orbit);
-    return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
+    return interpret_orbit_robustness(orbit, robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options));
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const Rational& time,
                          const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
     if (!validated_continuous(orbit)) {
-        return robustness(formula, make_discrete_stl_signal(orbit), time, semantics);
+        return interpret_orbit_robustness(orbit, robustness(formula, make_discrete_stl_signal(orbit), time, semantics));
     }
-    return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
+    return interpret_orbit_robustness(orbit, robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options));
 }
 FloatDPBounds robustness(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const RationalInterval& time,
                          const STLSmoothSemantics& semantics, const STLContinuousMonitorOptions& options) {
     require_continuous_query(orbit);
-    return robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options);
+    return interpret_orbit_robustness(orbit, robustness(formula, make_continuous_stl_signal(orbit), time, semantics, options));
 }
 
 } // namespace Ariadne

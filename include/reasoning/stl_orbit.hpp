@@ -107,12 +107,19 @@ class STLDiscreteOrbitSignal final : public DiscreteTimeSignalInterface<Validate
 
 /** @brief Adapt a complete validated discrete orbit without losing its clock information. */
 STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>&);
-/** @brief Monitor at an instant using the declared time domain and default numerical options. */
+/** @brief Conservative evidence for universal satisfaction over the target family.
+ *  @details UPPER requires coverage of a nonempty family over the observed domain.
+ *  Missing temporal observations are indeterminate; decisive prefix evidence is retained.
+ *  LOWER can refute a state formula or a bounded Always of a state formula using a
+ *  certified terminal witness when the requested horizon is covered; otherwise it is inconclusive. NONE is inconclusive.
+ *  Explicit signal adapters instead evaluate only the aggregate enclosure signal.
+ *  Invalid domains and queries are still rejected. No general trajectory quantifiers are introduced.
+ */
 ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&);
-/** @brief Standard robustness using the declared time domain and default numerical options. */
+/** @brief Enclose per-trajectory standard robustness for UPPER coverage of the observed domain; LOWER/NONE return the entire interval. */
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&,
                          const STLStandardSemantics& = STLStandardSemantics());
-/** @brief Smooth robustness using the declared time domain and default numerical options. */
+/** @brief Enclose per-trajectory smooth robustness for complete UPPER coverage; otherwise return the entire interval. */
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&,
                          const STLSmoothSemantics&);
 

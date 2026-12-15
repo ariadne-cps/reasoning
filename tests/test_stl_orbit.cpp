@@ -213,6 +213,55 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         }
         ARIADNE_TESTING_PROVE(rejected);
     }
+    void test_validated_orbit_semantics() {
+        const RealVariable x("x");
+        const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = x + 1});
+        DiscreteTimeEvolver<ValidatedTag> evolver(equation);
+        const auto initial = evolver.enclosure(ExactBoxType({{0, 0}}));
+        const auto upper = evolver.orbit(initial, Integer(2), Semantics::UPPER);
+        const auto lower = evolver.orbit(initial, Integer(2), Semantics::LOWER);
+        Orbit<LabelledEnclosure> manual(upper.initial(), TimeDomainType::DISCRETE, Semantics::NONE);
+        manual.adjoin_reach(upper.reach());
+        manual.adjoin_final(upper.final());
+
+        const auto safe = G(predicate(RealExpression(x) >= 0), {0, 2});
+        const auto terminal_unsafe = G(predicate(RealExpression(x) < 2), {0, 2});
+        const auto early_unsafe = G(predicate(RealExpression(x) > 0), {0, 1});
+        const auto eventually_impossible = F(predicate(RealExpression(x) > 3), {0, 2});
+        ARIADNE_TESTING_PROVE(definitely(satisfies(safe, upper, 0)));
+        const auto partial_safe = G(predicate(RealExpression(x) >= 0), {0, 3});
+        const auto partial_unsafe = G(predicate(RealExpression(x) < 2), {0, 3});
+        const auto partial_goal = F(predicate(RealExpression(x) >= 2), {0, 3});
+        const auto partial_evidence = satisfies(partial_safe, upper, 0);
+        ARIADNE_TESTING_PROVE(!definitely(partial_evidence) && possibly(partial_evidence));
+        ARIADNE_TESTING_PROVE(!possibly(satisfies(partial_unsafe, upper, 0)));
+        ARIADNE_TESTING_PROVE(definitely(satisfies(partial_goal, upper, 0)));
+        const auto partial_margin = robustness(partial_unsafe, upper, 0);
+        ARIADNE_TESTING_PROVE(partial_margin.lower_raw() == -FloatDP::inf(dp));
+        ARIADNE_TESTING_PROVE(partial_margin.upper_raw() == 0);
+        const auto incomplete_lower = satisfies(partial_unsafe, lower, 0);
+        ARIADNE_TESTING_PROVE(!definitely(incomplete_lower) && possibly(incomplete_lower));
+        ARIADNE_TESTING_PROVE(definitely(satisfies(safe, make_discrete_stl_signal(lower), 0)));
+        const auto lower_safe = satisfies(safe, lower, 0);
+        ARIADNE_TESTING_PROVE(!definitely(lower_safe) && possibly(lower_safe));
+        ARIADNE_TESTING_PROVE(!possibly(satisfies(terminal_unsafe, lower, 0)));
+        ARIADNE_TESTING_PROVE(!possibly(satisfies(predicate(RealExpression(x) < 2), lower, 2)));
+        // A nonterminal witness need not extend to the requested full horizon.
+        const auto early = satisfies(early_unsafe, lower, 0);
+        ARIADNE_TESTING_PROVE(!definitely(early) && possibly(early));
+        const auto impossible = satisfies(eventually_impossible, lower, 0);
+        ARIADNE_TESTING_PROVE(!definitely(impossible) && possibly(impossible));
+        const auto unspecified = satisfies(safe, manual, 0);
+        ARIADNE_TESTING_PROVE(!definitely(unspecified) && possibly(unspecified));
+        ARIADNE_TESTING_PROVE(definitely(satisfies(safe, make_discrete_stl_signal(manual), 0)));
+        const auto bounds = robustness(safe, lower, 0);
+        ARIADNE_TESTING_PROVE(bounds.lower_raw() == -FloatDP::inf(dp));
+        ARIADNE_TESTING_PROVE(bounds.upper_raw() == FloatDP::inf(dp));
+        const auto smooth = robustness(safe, manual, 0, STLSmoothSemantics(2));
+        ARIADNE_TESTING_PROVE(smooth.lower_raw() == -FloatDP::inf(dp));
+        ARIADNE_TESTING_PROVE(smooth.upper_raw() == FloatDP::inf(dp));
+    }
+
     void test_validated_continuous_orbit() {
         const RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
@@ -252,7 +301,29 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const STLContinuousMonitorOptions options(Rational(1, 8));
         const auto safe = G(predicate(RealExpression(x) > -1), {0, Rational(1, 2)});
         const auto goal = F(predicate(RealExpression(x) > Real(0.375_x)), {0, Rational(1, 2)});
+        const auto lower = evolver.orbit(initial, Real(0.5_x), Semantics::LOWER);
+        const auto lower_safe = satisfies(safe, lower, Rational(0), options);
+        ARIADNE_TESTING_PROVE(!definitely(lower_safe) && possibly(lower_safe));
+        const auto unsafe_terminal = G(predicate(RealExpression(x) < Real(0.375_x)), {0, Rational(1, 2)});
+        ARIADNE_TESTING_PROVE(!possibly(satisfies(unsafe_terminal, lower, Rational(0), options)));
+        const auto lower_interval = satisfies(predicate(RealExpression(x) > -1), lower, window, options);
+        ARIADNE_TESTING_PROVE(!definitely(lower_interval) && possibly(lower_interval));
+        const auto lower_margin = robustness(safe, lower, Rational(0), options);
+        ARIADNE_TESTING_PROVE(lower_margin.lower_raw() == -FloatDP::inf(dp));
+        ARIADNE_TESTING_PROVE(lower_margin.upper_raw() == FloatDP::inf(dp));
         ARIADNE_TESTING_PROVE(definitely(satisfies(safe, orbit, Rational(0), options)));
+        const auto partial_safe = G(predicate(RealExpression(x) > -1), {0, Rational(3, 4)});
+        const auto partial_unsafe = G(predicate(RealExpression(x) < Real(0.375_x)), {0, Rational(3, 4)});
+        const auto partial_goal = F(predicate(RealExpression(x) > Real(0.375_x)), {0, Rational(3, 4)});
+        const auto partial_evidence = satisfies(partial_safe, orbit, Rational(0), options);
+        ARIADNE_TESTING_PROVE(!definitely(partial_evidence) && possibly(partial_evidence));
+        ARIADNE_TESTING_PROVE(!possibly(satisfies(partial_unsafe, orbit, Rational(0), options)));
+        ARIADNE_TESTING_PROVE(definitely(satisfies(partial_goal, orbit, Rational(0), options)));
+        const auto partial_margin = robustness(partial_unsafe, orbit, Rational(0), options);
+        ARIADNE_TESTING_PROVE(partial_margin.lower_raw() == -FloatDP::inf(dp));
+        ARIADNE_TESTING_PROVE(partial_margin.upper_raw() < 0);
+        const auto incomplete_lower = satisfies(partial_unsafe, lower, Rational(0), options);
+        ARIADNE_TESTING_PROVE(!definitely(incomplete_lower) && possibly(incomplete_lower));
         ARIADNE_TESTING_PROVE(definitely(satisfies(safe, orbit, Rational(0))));
         ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, Rational(0)), robustness(safe, signal, Rational(0)));
         ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, Rational(0), STLSmoothSemantics(2)),
@@ -318,6 +389,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_approximate_time_domain_dispatch);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_single_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_discrete_orbit);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_orbit_semantics);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

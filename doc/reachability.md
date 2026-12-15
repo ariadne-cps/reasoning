@@ -140,8 +140,52 @@ The selected approximate trajectory of a continuous orbit is interpreted
 as a piecewise-linear interpolant, not as a certified solution; discrete
 and unannotated approximate collections use recorded samples. Explicit
 interpolation of recorded samples remains available as a separate adapter.
-The generating UPPER/LOWER/NONE metadata does not yet change the signal-level
-result. It cannot alone certify coverage, nonemptiness or compatibility.
+### Conservative interpretation of validated orbit evidence
+
+The direct validated `satisfies` overloads report conservative evidence for
+universal satisfaction of the target family on the requested finite horizon.
+They do not introduce general quantified STL operators.
+
+* UPPER: the caller must supply coverage of a nonempty family over the
+  observed domain. The validated STL monitor treats missing temporal
+  observations as unknown and retains decisive evidence from the known
+  prefix. A uniformly true or uniformly false aggregate verdict is
+  sufficient for the corresponding verdict, even if the requested
+  horizon extends beyond the orbit. A single wholly violating UPPER piece is not
+  a counterexample: its reachable witness may be spurious. Mixed or
+  inconclusive aggregate evidence remains indeterminate.
+* LOWER: a bounded terminal enclosure retains a reachable witness at its
+  certified singleton final clock. At a single start time the monitor may
+  refute a state formula at that clock, or an Always of a state formula
+  whose closed delay interval contains that clock, if the entire terminal
+  enclosure violates the state formula. Each terminal is inspected
+  individually. This refutation requires the query start and complete
+  requested horizon to lie within the witnessed orbit: a final enclosure
+  does not certify continuation beyond that clock. It never certifies
+  universal truth from LOWER.
+  Other formulae and nonsingleton start-time windows are indeterminate.
+  A violating reach enclosure before the terminal could refute prefix
+  safety, but without an extension certificate it does not establish a
+  counterexample among complete trajectories. No such prefix-specific
+  verification API or general cross-time witness composition is provided yet.
+* NONE: no generating semantics is known, so direct satisfaction is
+  indeterminate even if the envelope is uniformly true or false.
+
+Direct standard and smooth robustness enclose the per-trajectory objective
+under the same UPPER coverage premise; LOWER and NONE return the entire
+extended-real interval, not a purported bound on the target family inferred
+from selected witnesses. Explicit `make_discrete_stl_signal` and
+`make_continuous_stl_signal` adapters remain envelope-level operations for
+all three origins; their numerical values do not automatically certify
+the underlying system. Invalid queries, structural defects in an orbit
+and numerical errors remain errors. A valid query with an insufficient
+observation horizon is handled by the STL monitor: standard robustness
+retains one-sided bounds, while validated smooth robustness is entire.
+The direct overloads first perform envelope monitoring and then interpret
+the result according to the generating metadata. The tests for ordinary
+discrete and continuous UPPER orbits cover decisive and inconclusive
+partial-horizon results; LOWER retains its conservative terminal-witness
+restriction.
 Smooth robustness remains the finite relative-delay grid objective, not a
 certified smooth extremum over all physical times. Standard validated
 monitoring uses time cells and point witnesses as in STL. Hybrid clocks and
