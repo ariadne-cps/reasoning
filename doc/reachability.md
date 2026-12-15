@@ -140,6 +140,30 @@ The selected approximate trajectory of a continuous orbit is interpreted
 as a piecewise-linear interpolant, not as a certified solution; discrete
 and unannotated approximate collections use recorded samples. Explicit
 interpolation of recorded samples remains available as a separate adapter.
+### Computational paradigm versus generating semantics
+
+The computational paradigm and the generating set semantics are independent.
+An approximate orbit has `Semantics::NONE` by design: it represents numerical
+trajectories, not validated upper or lower enclosures. Direct STL monitoring
+of a selected approximate trajectory remains meaningful and returns `Bool`
+for satisfaction and `FloatDPApproximation` for standard or smooth
+robustness. These are estimates on the numerical trajectory (or its
+specified interpolant), not certificates for the original system. In
+particular, approximate robustness can be used as an objective for
+controller optimisation. Approximate queries retain the complete-horizon
+requirement of their monitor.
+
+Only the validated orbit overloads interpret UPPER, LOWER and NONE as
+generating set semantics. A validated orbit with NONE has no declared
+generating guarantee: direct satisfaction is indeterminate and direct
+robustness is the entire extended-real interval. Explicit signal adapters
+can still inspect its enclosure envelope, without certifying the target
+system. NONE must not be used as a paradigm-independent reason to suppress
+STL results. No separate APPROXIMATE semantics is needed.
+
+This distinction also applies to the planned hybrid orbit monitoring;
+it does not itself define hybrid clock or jump semantics.
+
 ### Conservative interpretation of validated orbit evidence
 
 The direct validated `satisfies` overloads report conservative evidence for
@@ -168,8 +192,9 @@ They do not introduce general quantified STL operators.
   safety, but without an extension certificate it does not establish a
   counterexample among complete trajectories. No such prefix-specific
   verification API or general cross-time witness composition is provided yet.
-* NONE: no generating semantics is known, so direct satisfaction is
-  indeterminate even if the envelope is uniformly true or false.
+* NONE (validated orbits only): no generating semantics is known, so
+  direct satisfaction is indeterminate even if the envelope is uniformly
+  true or false.
 
 Direct standard and smooth robustness enclose the per-trajectory objective
 under the same UPPER coverage premise; LOWER and NONE return the entire
