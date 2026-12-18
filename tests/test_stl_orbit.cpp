@@ -139,11 +139,11 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const DifferenceAlgebraicEquation equation(
             List<PrimedRealAssignment>{next(x) = x + 1}, List<RealAssignment>{let(y) = 2 * x});
         DiscreteTimeEvolver<ValidatedTag> evolver(equation);
-        evolver.configuration().set_enable_subdivisions(true);
-        evolver.configuration().set_maximum_enclosure_radius(0.75);
+        // Partition the original source once, not the reached enclosures.
+        evolver.configuration().set_initial_subdivision_depth(1u);
         const auto initial = evolver.enclosure(ExactBoxType({{-1, 1}}));
         const auto orbit = evolver.orbit(initial, Integer(2), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(orbit.final().size() > 1);
+        ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 2u);
         const auto signal = make_discrete_stl_signal(orbit);
         ARIADNE_TESTING_PROVE(signal.first_step() == Integer(0));
         ARIADNE_TESTING_PROVE(signal.size() == 3);
@@ -182,10 +182,12 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const STLSmoothSemantics smooth(2);
         ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, 0, smooth), robustness(safe, signal, 0, smooth));
 
+        evolver.configuration().set_initial_subdivision_depth(0u);
         const auto resumed = evolver.orbit(orbit.final()[0], Integer(1), Semantics::UPPER);
         const auto resumed_signal = make_discrete_stl_signal(resumed);
         ARIADNE_TESTING_PROVE(resumed_signal.first_step() == Integer(2));
         ARIADNE_TESTING_PROVE(resumed_signal.size() == 2);
+        evolver.configuration().set_initial_subdivision_depth(1u);
         const auto zero = evolver.orbit(initial, Integer(0), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(make_discrete_stl_signal(zero).size() == 1);
 
