@@ -86,14 +86,13 @@ adapters remain separate work.
 
 ## Native continuous UPPER path coverage
 
-The ordinary continuous EvolutionRun currently has no explicit numerical
-coverage certificate equivalent to DiscreteImageContract. Therefore the
-continuous A/E overloads require an explicit STLContinuousCoverageContract.
-COMPLETE_OUTER_FLOW is a caller precondition about the admissible source,
-existence on the verification domain and the numerical outer coverage of
-all accepted operations; UNVERIFIED produces indeterminacy. It is not a
-nonemptiness certificate. The adapter does not infer a numerical contract
-from structural completeness or from the UPPER label alone.
+The continuous A/E overloads rely on the numerical guarantees of the
+validated continuous evolver. Evolution owns the coverage guarantees of
+its initial admission, flow and endpoint enclosures, reconditioning and
+recombination; Reasoning checks whether the retained native history
+provides sufficient temporal coverage for the requested formula. No
+additional caller-supplied numerical contract is required. UPPER
+coverage does not itself establish physical nonemptiness.
 
 The native history is audited for consistent absolute singleton clocks,
 positive accepted flow durations, reach-clock coverage of each step,
@@ -110,7 +109,7 @@ bounded by the cover budget. A full cover certifies universal truth or
 existential falsity, not physical existence.
 
 Regression cases cover unsplit versus split sources, shared suffixes,
-cover budgets, unverified contracts, out-of-horizon queries, zero duration
+cover budgets, out-of-horizon queries, zero duration
 and the deliberate absence of continuous LOWER witnesses. No LOWER
 feasibility or trajectory correlation is inferred from individual reach
 or endpoint enclosures; a native witness certificate is still required.

@@ -981,15 +981,14 @@ class NativeContinuousCoverFamily final : public ContinuousTimeSignalFamilyInter
 
 ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const NativeContinuousRun& run,
                                          const Rational& horizon, const Rational& time,
-                                         STLContinuousCoverageContract contract, const STLSignalFamilyMonitorOptions& family_options,
+                                         const STLSignalFamilyMonitorOptions& family_options,
                                          const STLContinuousMonitorOptions& continuous, bool universal) {
     if (!is_finite(horizon) || horizon < Rational(0) || !is_finite(time)) {
         throw std::invalid_argument("Invalid native continuous STL query");
     }
     validate_evolution_history(run.history);
     const auto root = run.history.root();
-    if (!root || run.semantics != Semantics::UPPER ||
-        contract != STLContinuousCoverageContract::COMPLETE_OUTER_FLOW) {
+    if (!root || run.semantics != Semantics::UPPER) {
         return ValidatedKleenean(LogicalValue::INDETERMINATE);
     }
     const auto& seed = run.history.object(*root).entries.front().work.second;
@@ -1005,15 +1004,15 @@ ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const Nativ
 } // namespace
 
 ValidatedKleenean all(const STLFormula& formula, const NativeContinuousRun& run,
-                      const Rational& horizon, const Rational& time, STLContinuousCoverageContract contract,
+                      const Rational& horizon, const Rational& time,
                       const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
-    return quantify_continuous_run(formula, run, horizon, time, contract, family, continuous, true);
+    return quantify_continuous_run(formula, run, horizon, time, family, continuous, true);
 }
 
 ValidatedKleenean exists(const STLFormula& formula, const NativeContinuousRun& run,
-                         const Rational& horizon, const Rational& time, STLContinuousCoverageContract contract,
+                         const Rational& horizon, const Rational& time,
                          const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
-    return quantify_continuous_run(formula, run, horizon, time, contract, family, continuous, false);
+    return quantify_continuous_run(formula, run, horizon, time, family, continuous, false);
 }
 
 namespace {

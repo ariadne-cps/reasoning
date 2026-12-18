@@ -382,7 +382,6 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         config.set_enable_reconditioning(false);
         const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
         const Rational horizon(1, 4), start(0);
-        const auto contract = STLContinuousCoverageContract::COMPLETE_OUTER_FLOW;
         const auto unknown = [](const ValidatedKleenean& result) {
             return !definitely(result) && possibly(result);
         };
@@ -392,33 +391,32 @@ class Fixture : public Ariadne::Testing::ContextFixture {
                                   predicate(RealExpression(x) >= Real(-0.125_x));
         const auto safe = G(predicate(RealExpression(x) > -2), {0, horizon});
         const auto unsplit = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, unsplit, horizon, start, contract)));
-        ARIADNE_TESTING_PROVE(definitely(A(safe, unsplit, horizon, start, contract)));
-        ARIADNE_TESTING_PROVE(unknown(E(safe, unsplit, horizon, start, contract)));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, unsplit, horizon, start, STLContinuousCoverageContract::UNVERIFIED)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, unsplit, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, unsplit, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(safe, unsplit, horizon, start)));
 
         config.set_initial_subdivision_depth(1u);
         const auto split = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start, contract)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split, horizon, start, contract)));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, horizon, start, contract, {1u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start, contract, {2u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, split, Rational(1, 2), start, contract)));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, split, horizon, Rational(1, 8), contract)));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, horizon, start, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start, {2u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(safe, split, Rational(1, 2), start)));
+        ARIADNE_TESTING_PROVE(unknown(A(safe, split, horizon, Rational(1, 8))));
 
         config.set_recombination_group_size(2u);
         const auto merged = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
         ARIADNE_TESTING_REQUIRE(merged.project_orbit().final().size() == 1u);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, merged, horizon, start, contract)));
-        ARIADNE_TESTING_PROVE(definitely(A(safe, merged, horizon, start, contract)));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, merged, horizon, start, contract, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, merged, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, merged, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, merged, horizon, start, {1u, 0u, 0u})));
 
         const auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, start, contract)));
-        ARIADNE_TESTING_PROVE(unknown(A(!safe, lower, horizon, start, contract)));
+        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(!safe, lower, horizon, start)));
 
         const auto zero = evolver.evolution_history(initial, Real(0), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, zero, start, start, contract)));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, zero, start, start)));
     }
 
     void test_validated_continuous_orbit() {

@@ -225,43 +225,33 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
 
 /** @brief Adapt a complete validated ordinary continuous orbit. */
 STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosure>&);
-/** @brief Explicit numerical and physical coverage assumption for continuous native runs.
- *  @details Unlike ordinary discrete runs, the current continuous run does
- *  not retain a native numerical coverage certificate. COMPLETE_OUTER_FLOW
- *  asserts that the initial chart covers the target source, all its signals
- *  exist on the requested domain, and the admitted subdivisions, numerical
- *  reach/endpoint maps, reconditioning and recombinations cover their
- *  respective physical continuations. Structural checks alone cannot
- *  establish this assumption. It never asserts physical nonemptiness.
- */
-enum class STLContinuousCoverageContract { UNVERIFIED, COMPLETE_OUTER_FLOW };
-
 /** @brief Universal satisfaction using native continuous UPPER path coverage.
  *  @details The horizon is a relative physical duration; time is an absolute
- *  rational clock. Require the complete formula horizon, a valid structural
- *  history and the explicit numerical coverage contract. LOWER and NONE,
- *  incomplete paths and unverified contracts yield indeterminate evidence.
+ *  rational clock. Uses the validated numerical coverage guarantees of
+ *  Evolution and checks that the native history covers the formula horizon.
+ *  LOWER and NONE, incomplete paths and exhausted proof budgets yield
+ *  indeterminate evidence. UPPER coverage does not certify nonemptiness.
  */
 ValidatedKleenean all(const STLFormula&, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun&,
-                      const Rational& horizon, const Rational& time, STLContinuousCoverageContract,
+                      const Rational& horizon, const Rational& time,
                       const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 /** @brief Existential dual of continuous UPPER coverage; no existence inferred from an outer set. */
 ValidatedKleenean exists(const STLFormula&, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun&,
-                         const Rational& horizon, const Rational& time, STLContinuousCoverageContract,
+                         const Rational& horizon, const Rational& time,
                          const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 /** @brief Universal path quantifier for continuous native evidence. */
 inline ValidatedKleenean A(const STLFormula& f, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& run,
-                           const Rational& horizon, const Rational& time, STLContinuousCoverageContract contract,
+                           const Rational& horizon, const Rational& time,
                            const STLSignalFamilyMonitorOptions& family = {},
                            const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return all(f, run, horizon, time, contract, family, continuous);
+    return all(f, run, horizon, time, family, continuous);
 }
 /** @brief Existential path quantifier for continuous native evidence. */
 inline ValidatedKleenean E(const STLFormula& f, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& run,
-                           const Rational& horizon, const Rational& time, STLContinuousCoverageContract contract,
+                           const Rational& horizon, const Rational& time,
                            const STLSignalFamilyMonitorOptions& family = {},
                            const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return exists(f, run, horizon, time, contract, family, continuous);
+    return exists(f, run, horizon, time, family, continuous);
 }
 
 /** @brief Monitor at an instant using the declared time domain; options affect continuous monitoring only. */
