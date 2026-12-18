@@ -31,9 +31,9 @@
 #include <stdexcept>
 #include <utility>
 
-#include "drawing/labelled_set.hpp"
-#include "evolution/hybrid_set.hpp"
 #include "geometry/box.hpp"
+#include "hybrid/hybrid_set.hpp"
+#include "labelled/labelled_set.hpp"
 #include "paving/binary_tree_paving.hpp"
 #include "reasoning/hybrid_auxiliary_mapping.hpp"
 #include "system/continuous_time_hybrid_automaton_interface.hpp"

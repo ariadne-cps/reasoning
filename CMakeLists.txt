@@ -28,7 +28,6 @@ require_same_dependency_commit(Cdcl CHAINS
 require_same_dependency_commit(Symbolic CHAINS
     "evolution|system|hybrid|symbolic"
     "evolution|expression-set|symbolic"
-    "evolution|drawing|labelled|symbolic"
     "smt|symbolic"
     "neuro-symbolic|expression-set|symbolic"
     "stl|symbolic")
