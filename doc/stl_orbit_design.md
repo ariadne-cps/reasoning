@@ -39,3 +39,15 @@ Regressions cover a sign-flipping equation, nested temporal
 observations, work limits, incomplete horizons, unsupported UPPER
 sources, singleton boxes, and a current-input auxiliary correlated
 with the next state of an inclusion.
+
+## Delegation to the STL family monitor
+
+The ordinary discrete LOWER adapter now implements STL's native witness
+candidate and signal-family interfaces privately. Certification and splitting
+remain numerical operations in Reasoning/Evolution; breadth-first scheduling,
+formula satisfaction and shared work limits are provided solely by STL's
+find_signal_witness. The returned provider handle recovers the original
+candidate identity and exact terminal parameter box. The adapter borrows the
+run only for the synchronous search and does not expose a dangling oracle.
+The existing public function, full-horizon requirement and work-limit field
+order are preserved. No outer coverage or universal conclusion is added.

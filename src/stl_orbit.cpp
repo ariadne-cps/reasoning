@@ -29,7 +29,6 @@
 #include "reasoning/stl_orbit.hpp"
 
 #include <algorithm>
-#include <deque>
 #include <optional>
 #include <stdexcept>
 
@@ -356,6 +355,87 @@ class DiscreteWitnessSignal final : public DiscreteTimeSignalInterface<Validated
     }
 };
 
+/** @brief Numerical candidate; STL owns the generic search and its budgets. */
+class NativeDiscreteWitnessCandidate final : public DiscreteTimeSignalFamilyInterface::WitnessCandidate {
+    const DiscreteEvolutionRun& _run;
+    Integer _horizon;
+    Integer _first;
+    DiscreteWitnessCandidate _candidate;
+    ExactBoxType _box;
+
+  public:
+    NativeDiscreteWitnessCandidate(const DiscreteEvolutionRun& run, const Integer& horizon, const Integer& first,
+                                   const DiscreteWitnessCandidate& candidate, ExactBoxType box)
+        : _run(run), _horizon(horizon), _first(first), _candidate(candidate), _box(std::move(box)) {}
+
+    SignalHandle certify() const override {
+        auto boxes = discrete_witness_parameter_boxes(_run, _horizon, _candidate, _box);
+        if (!boxes) {
+            return {};
+        }
+        return std::make_shared<DiscreteWitnessSignal>(_run, _candidate, std::move(*boxes), _first);
+    }
+
+    std::vector<Handle> refine() const override {
+        for (SizeType i = 0u; i != _box.dimension(); ++i) {
+            if (_box[i].lower_bound() < _box[i].upper_bound()) {
+                const auto children = _box.split();
+                std::vector<Handle> result;
+                if (!same(children.first, _box) && !children.first.is_empty()) {
+                    result.push_back(std::make_shared<NativeDiscreteWitnessCandidate>(
+                        _run, _horizon, _first, _candidate, children.first));
+                }
+                if (!same(children.second, _box) && !children.second.is_empty()) {
+                    result.push_back(std::make_shared<NativeDiscreteWitnessCandidate>(
+                        _run, _horizon, _first, _candidate, children.second));
+                }
+                return result;
+            }
+        }
+        return {};
+    }
+
+    STLDiscreteWitness witness() const { return {_candidate, _box}; }
+};
+
+/** @brief Present native LOWER candidates without claiming outer coverage. */
+class NativeDiscreteWitnessFamily final : public DiscreteTimeSignalFamilyInterface {
+    const DiscreteEvolutionRun& _run;
+    Integer _horizon;
+    Integer _first;
+    RealSpace _space;
+    const DiscreteHorizonEvidence& _evidence;
+
+  public:
+    NativeDiscreteWitnessFamily(const DiscreteEvolutionRun& run, const Integer& horizon, const Integer& first,
+                                const RealSpace& space, const DiscreteHorizonEvidence& evidence)
+        : _run(run), _horizon(horizon), _first(first), _space(space), _evidence(evidence) {}
+
+    void visit_witness_candidates(const WitnessVisitor& visit) const override {
+        for (const auto& candidate: _evidence.lower_candidates) {
+            const auto& entries = _run.history.object(candidate.seed.trajectory).entries;
+            bool compatible = true;
+            for (const auto& entry: entries) {
+                if (entry.work.enclosure.state_auxiliary_space() != _space ||
+                    discrete_clock(entry.work.enclosure) != _first + entry.work.tick) {
+                    compatible = false;
+                    break;
+                }
+            }
+            if (!compatible) {
+                continue;
+            }
+            auto box = entries.at(candidate.terminal.entry).work.enclosure.reduced_domain();
+            if (!box.is_empty() && definitely(box.is_bounded())) {
+                if (!visit(std::make_shared<NativeDiscreteWitnessCandidate>(
+                        _run, _horizon, _first, candidate, std::move(box)))) {
+                    return;
+                }
+            }
+        }
+    }
+};
+
 } // namespace
 
 std::optional<STLDiscreteWitness> find_discrete_stl_witness(
@@ -363,68 +443,21 @@ std::optional<STLDiscreteWitness> find_discrete_stl_witness(
     const Integer& time, const STLDiscreteWitnessSearchOptions& options) {
     const auto evidence = discrete_horizon_evidence(run, horizon);
     const auto root = run.history.root();
-    if (!root || run.semantics != Semantics::LOWER)
+    if (!root || run.semantics != Semantics::LOWER) {
         return std::nullopt;
+    }
     const auto& seed = run.history.object(*root).entries.front().work.enclosure;
     const Integer first = discrete_clock(seed);
-    if (time < first || Rational(time) + formula.horizon() > Rational(first + horizon))
+    if (time < first || Rational(time) + formula.horizon() > Rational(first + horizon)) {
         return std::nullopt;
-
-    struct Work {
-        DiscreteWitnessCandidate candidate;
-        ExactBoxType box;
-        SizeType depth;
-    };
-    std::deque<Work> pending;
-    // Breadth-first across candidates: one difficult source cannot consume
-    // the whole refinement depth before another source is considered.
-    for (const auto& candidate: evidence.lower_candidates) {
-        const auto& entries = run.history.object(candidate.seed.trajectory).entries;
-        bool compatible = true;
-        for (const auto& entry: entries) {
-            if (entry.work.enclosure.state_auxiliary_space() != seed.state_auxiliary_space() ||
-                discrete_clock(entry.work.enclosure) != first + entry.work.tick) {
-                compatible = false;
-                break;
-            }
-        }
-        if (!compatible)
-            continue;
-        auto box = entries.at(candidate.terminal.entry).work.enclosure.reduced_domain();
-        if (!box.is_empty() && definitely(box.is_bounded()))
-            pending.push_back({candidate, std::move(box), 0u});
     }
-    for (SizeType tested = 0u; tested < options.maximum_boxes && !pending.empty(); ++tested) {
-        auto work = std::move(pending.front());
-        pending.pop_front();
-        auto boxes = discrete_witness_parameter_boxes(run, horizon, work.candidate, work.box);
-        if (boxes) {
-            const DiscreteWitnessSignal signal(run, work.candidate, std::move(*boxes), first);
-            const auto result = satisfies(formula, signal, Rational(time));
-            if (definitely(result))
-                return STLDiscreteWitness{work.candidate, std::move(work.box)};
-            if (!possibly(result))
-                continue;
-        }
-        // Unproved feasibility is not infeasibility: refine it as well as
-        // boxes with an inconclusive formula. No failure implies absence.
-        if (work.depth >= options.maximum_depth)
-            continue;
-        bool splittable = false;
-        for (SizeType i = 0u; i != work.box.dimension(); ++i)
-            if (work.box[i].lower_bound() < work.box[i].upper_bound()) {
-                splittable = true;
-                break;
-            }
-        if (!splittable)
-            continue;
-        const auto children = work.box.split();
-        if (!same(children.first, work.box) && !children.first.is_empty())
-            pending.push_back({work.candidate, children.first, work.depth + 1u});
-        if (!same(children.second, work.box) && !children.second.is_empty())
-            pending.push_back({work.candidate, children.second, work.depth + 1u});
+    const NativeDiscreteWitnessFamily family(run, horizon, first, seed.state_auxiliary_space(), evidence);
+    const STLSignalFamilyMonitorOptions search_options{0u, options.maximum_boxes, options.maximum_depth};
+    const auto candidate = find_signal_witness(formula, family, Rational(time), search_options);
+    if (!candidate) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    return static_cast<const NativeDiscreteWitnessCandidate&>(*candidate).witness();
 }
 
 STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>& orbit) {

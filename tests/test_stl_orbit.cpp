@@ -278,6 +278,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(2), Integer(0), {8u, 0u}));
         const auto witness = find_discrete_stl_witness(alternating, run, Integer(2), Integer(0));
         ARIADNE_TESTING_REQUIRE(witness.has_value());
+        const auto counterexample = find_discrete_stl_witness(!alternating, run, Integer(2), Integer(0));
+        ARIADNE_TESTING_PROVE(counterexample.has_value());
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(!alternating, run, Integer(2), Integer(0), {8u, 0u}));
         const auto identity = EffectiveVectorMultivariateFunction::identity(1u);
         const auto ranges = discrete_witness_ranges(run, Integer(2), witness->candidate,
                                                      witness->terminal_parameters, identity[0u]);
