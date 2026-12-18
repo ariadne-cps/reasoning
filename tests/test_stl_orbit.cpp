@@ -302,6 +302,58 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         validate_evolution_history(run.history);
     }
 
+    void test_quantified_discrete_run() {
+        const RealVariable x("x");
+        const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = -x});
+        DiscreteTimeEvolver<ValidatedTag> evolver(equation);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto nonnegative = predicate(RealExpression(x) >= 0);
+        const auto positive = predicate(RealExpression(x) > 0);
+        const auto eventually = F(nonnegative, {0, 1});
+        const auto unknown = [](const ValidatedKleenean& result) {
+            return !definitely(result) && possibly(result);
+        };
+        const Integer horizon(2), start(0);
+        const auto unsplit = evolver.evolution_history(initial, horizon, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, unsplit, horizon, start)));
+
+        evolver.configuration().set_initial_subdivision_depth(1u);
+        const auto upper = evolver.evolution_history(initial, horizon, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, upper, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(eventually, upper, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, horizon, start, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, horizon, start, {2u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, Integer(3), start)));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, horizon, Integer(2))));
+
+        const auto lower = evolver.evolution_history(initial, horizon, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(positive, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(positive, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(!eventually, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, lower, horizon, start, {0u, 0u, 0u})));
+
+        // Two predecessor paths share the recombined suffix. The source
+        // checkpoint at tick one must retain its individual sign.
+        evolver.configuration().set_recombination_group_size(2u);
+        const auto merged = evolver.evolution_history(initial, horizon, Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(merged.project_orbit().final().size() == 1u);
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, merged, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, merged, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, merged, horizon, start, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, merged, horizon, start, {2u, 0u, 0u})));
+
+        // A structurally identical callback run does not have a native
+        // numerical coverage contract.
+        const auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
+            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+            });
+        ARIADNE_TESTING_PROVE(unknown(A(truth(), opaque, start, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(falsity(), opaque, start, start)));
+    }
+
     void test_discrete_stl_input_witness_search() {
         const RealVariable x("x"), u("u"), a("a");
         const DifferenceAlgebraicInclusion inclusion(
@@ -449,6 +501,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_discrete_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_orbit_semantics);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_discrete_stl_witness_search);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_discrete_run);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_discrete_stl_input_witness_search);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

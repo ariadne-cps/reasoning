@@ -51,3 +51,35 @@ candidate identity and exact terminal parameter box. The adapter borrows the
 run only for the synchronous search and does not expose a dangling oracle.
 The existing public function, full-horizon requirement and work-limit field
 order are preserved. No outer coverage or universal conclusion is added.
+
+## Native discrete path quantifiers
+
+The public all/exists (and A/E) overloads accept one native discrete run,
+its full relative horizon and an absolute integer query time. They retain
+the full-formula-horizon restriction of the native witness query. They
+reuse the STL family monitor for both quantifiers. A LOWER run contributes
+only feasible witness candidates; a UPPER run contributes only outer cover
+pieces, after the Evolution horizon/contract audit and absolute-clock and
+label checks. A run is not an existence proof merely because it is UPPER.
+An absent terminal or unrecognized numerical contract gives no coverage.
+
+The UPPER adapter enumerates terminal-to-seed paths lazily. Initial
+subdivision ancestors do not introduce extra samples. At an accepted
+recombination it follows each recorded source independently and uses that
+source's observation at the common tick, followed by the shared outer
+suffix. Thus a physical path has a covering sequence without claiming that
+all combinations of its enclosed states are realizable. Definitely empty
+paths may be discarded. A complete traversal covers the target family
+under the source and native numerical contracts; an interrupted traversal
+or an exhausted STL cover budget proves no absence. The adapter borrows
+checkpoint enclosures, not the flattened Orbit, and never modifies them.
+The number of possible paths can grow with recombination; the STL budget
+limits visited nonempty cover pieces, not the preliminary history audit.
+
+The regression distinguishes a split sign-flipping map from an unsplit
+pointwise hull, exercises a shared recombination suffix, both directions
+of the quantifiers, exact cover budget boundaries, incomplete horizons,
+and an opaque callback without the native numerical contract. Independent
+UPPER and LOWER runs are not automatically treated as one physical family;
+that requires an explicit common-source contract. Continuous and hybrid
+adapters remain separate work.

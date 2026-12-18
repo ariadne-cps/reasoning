@@ -398,8 +398,43 @@ class NativeDiscreteWitnessCandidate final : public DiscreteTimeSignalFamilyInte
     STLDiscreteWitness witness() const { return {_candidate, _box}; }
 };
 
-/** @brief Present native LOWER candidates without claiming outer coverage. */
-class NativeDiscreteWitnessFamily final : public DiscreteTimeSignalFamilyInterface {
+/** @brief Borrow one chronological sequence of outer checkpoint enclosures. */
+class DiscreteCoverSignal final : public DiscreteTimeSignalInterface<ValidatedTag> {
+    RealSpace _space;
+    Integer _first;
+    std::vector<const LabelledEnclosure*> _pieces;
+
+  public:
+    DiscreteCoverSignal(const RealSpace& space, const Integer& first,
+                        const std::vector<const LabelledEnclosure*>& reverse_pieces)
+        : _space(space), _first(first), _pieces(reverse_pieces.rbegin(), reverse_pieces.rend()) {}
+
+    const RealSpace& space() const override { return _space; }
+    SizeType size() const override { return _pieces.size(); }
+    Integer first_step() const override { return _first; }
+
+    ValueType evaluate(const Integer& k) const override {
+        const auto& enclosure = *_pieces.at(index(Rational(k)));
+        return stl_compact_set(cast_exact_box(enclosure.state_auxiliary_set().bounding_box()));
+    }
+
+    using SampledSignalInterface<ValidatedTag>::evaluate_range;
+    FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction& f, SizeType i) const override {
+        if (f.argument_size() != _space.dimension()) {
+            throw std::invalid_argument("STL cover observation dimension mismatch");
+        }
+        const auto range = _pieces.at(i)->range_of(f, EnclosureFunctionArguments::STATE_AUXILIARY);
+        const auto l = range.lower_bound().raw();
+        const auto u = range.upper_bound().raw();
+        if (is_nan(l) || is_nan(u) || l > u) {
+            throw std::invalid_argument("Invalid STL cover observation range");
+        }
+        return FloatDPBounds(l, u);
+    }
+};
+
+/** @brief Present native UPPER covers or LOWER candidates to the generic STL monitor. */
+class NativeDiscreteSignalFamily final : public DiscreteTimeSignalFamilyInterface {
     const DiscreteEvolutionRun& _run;
     Integer _horizon;
     Integer _first;
@@ -407,9 +442,90 @@ class NativeDiscreteWitnessFamily final : public DiscreteTimeSignalFamilyInterfa
     const DiscreteHorizonEvidence& _evidence;
 
   public:
-    NativeDiscreteWitnessFamily(const DiscreteEvolutionRun& run, const Integer& horizon, const Integer& first,
+    NativeDiscreteSignalFamily(const DiscreteEvolutionRun& run, const Integer& horizon, const Integer& first,
                                 const RealSpace& space, const DiscreteHorizonEvidence& evidence)
         : _run(run), _horizon(horizon), _first(first), _space(space), _evidence(evidence) {}
+
+    bool visit_cover(const CoverVisitor& visit) const override {
+        if (!_evidence.upper_coverage_under_source_contract) {
+            return false;
+        }
+        const auto& history = _run.history;
+        const auto root = history.root();
+        if (!root) {
+            return false;
+        }
+        // Validate observation labels and absolute clocks before claiming
+        // coverage. Native horizon evidence audits relative ticks only.
+        std::vector<DerivationTreeNodeId> nodes{*root};
+        std::vector<EvolutionCheckpointId> terminals;
+        for (std::size_t n = 0u; n != nodes.size(); ++n) {
+            const auto node = nodes[n];
+            const auto children = history.children(node);
+            nodes.insert(nodes.end(), children.begin(), children.end());
+            const auto& entries = history.object(node).entries;
+            for (std::size_t i = 0u; i != entries.size(); ++i) {
+                const auto& entry = entries[i];
+                if (entry.work.enclosure.state_auxiliary_space() != _space ||
+                    discrete_clock(entry.work.enclosure) != _first + entry.work.tick) {
+                    return false;
+                }
+                if (entry.result && entry.result->kind == DiscreteEvolutionStepKind::HORIZON) {
+                    terminals.push_back({node, i});
+                }
+            }
+        }
+        // Enumerate paths lazily from each terminal back to a tick-zero
+        // admitted chart. At a recombination follow every recorded source,
+        // keeping its own observation at the shared tick (not two ticks).
+        // A shared suffix may overapproximate each source independently.
+        std::vector<const LabelledEnclosure*> reverse_pieces;
+        const auto traverse = [&](const auto& self, EvolutionCheckpointId id) -> bool {
+            const auto saved = reverse_pieces.size();
+            const auto& entries = history.object(id.trajectory).entries;
+            const auto& sources = history.metadata(id.trajectory).recombined_checkpoints;
+            const std::size_t first = sources.empty() ? 0u : 1u;
+            for (std::size_t i = id.entry + 1u; i > first; --i) {
+                reverse_pieces.push_back(&entries.at(i - 1u).work.enclosure);
+            }
+            bool completed = true;
+            if (sources.empty()) {
+                // Initial subdivision ancestors are not extra time steps.
+                if (entries.front().work.tick != Integer(0) ||
+                    Integer(reverse_pieces.size()) != _horizon + Integer(1)) {
+                    completed = false;
+                } else {
+                    bool empty = false;
+                    for (const auto* piece: reverse_pieces) {
+                        if (definitely(piece->is_empty())) {
+                            empty = true;
+                            break;
+                        }
+                    }
+                    if (!empty) {
+                        const DiscreteCoverSignal signal(_space, _first, reverse_pieces);
+                        completed = visit(signal);
+                    }
+                }
+            } else {
+                for (const auto source: sources) {
+                    if (!self(self, source)) {
+                        completed = false;
+                        break;
+                    }
+                }
+            }
+            reverse_pieces.resize(saved);
+            return completed;
+        };
+        for (const auto terminal: terminals) {
+            if (!traverse(traverse, terminal)) {
+                return false;
+            }
+        }
+        // No terminal is not an emptiness certificate.
+        return !terminals.empty();
+    }
 
     void visit_witness_candidates(const WitnessVisitor& visit) const override {
         for (const auto& candidate: _evidence.lower_candidates) {
@@ -451,13 +567,45 @@ std::optional<STLDiscreteWitness> find_discrete_stl_witness(
     if (time < first || Rational(time) + formula.horizon() > Rational(first + horizon)) {
         return std::nullopt;
     }
-    const NativeDiscreteWitnessFamily family(run, horizon, first, seed.state_auxiliary_space(), evidence);
+    const NativeDiscreteSignalFamily family(run, horizon, first, seed.state_auxiliary_space(), evidence);
     const STLSignalFamilyMonitorOptions search_options{0u, options.maximum_boxes, options.maximum_depth};
     const auto candidate = find_signal_witness(formula, family, Rational(time), search_options);
     if (!candidate) {
         return std::nullopt;
     }
     return static_cast<const NativeDiscreteWitnessCandidate&>(*candidate).witness();
+}
+
+namespace {
+
+ValidatedKleenean quantify_discrete_run(const STLFormula& formula, const DiscreteEvolutionRun& run,
+                                        const Integer& horizon, const Integer& time,
+                                        const STLSignalFamilyMonitorOptions& options, bool universal) {
+    const auto evidence = discrete_horizon_evidence(run, horizon);
+    const auto root = run.history.root();
+    if (!root) {
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    }
+    const auto& seed = run.history.object(*root).entries.front().work.enclosure;
+    const auto first = discrete_clock(seed);
+    if (time < first || Rational(time) + formula.horizon() > Rational(first + horizon)) {
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    }
+    const NativeDiscreteSignalFamily family(run, horizon, first, seed.state_auxiliary_space(), evidence);
+    return universal ? all(formula, family, Rational(time), options)
+                     : exists(formula, family, Rational(time), options);
+}
+
+} // namespace
+
+ValidatedKleenean all(const STLFormula& formula, const DiscreteEvolutionRun& run, const Integer& horizon,
+                      const Integer& time, const STLSignalFamilyMonitorOptions& options) {
+    return quantify_discrete_run(formula, run, horizon, time, options, true);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const DiscreteEvolutionRun& run, const Integer& horizon,
+                         const Integer& time, const STLSignalFamilyMonitorOptions& options) {
+    return quantify_discrete_run(formula, run, horizon, time, options, false);
 }
 
 STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>& orbit) {

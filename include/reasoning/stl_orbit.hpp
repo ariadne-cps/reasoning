@@ -159,6 +159,30 @@ std::optional<STLDiscreteWitness> find_discrete_stl_witness(
     const STLFormula&, const DiscreteEvolutionRun&, const Integer& horizon,
     const Integer& time, const STLDiscreteWitnessSearchOptions& = {});
 
+/** @brief Universal STL satisfaction over the physical family represented by a native discrete run.
+ *  @details The horizon is the full relative run horizon; time is an absolute
+ *  integer clock. Requires the source and defined-dynamics contracts of
+ *  discrete_horizon_evidence. UPPER can prove truth using complete path
+ *  coverage; LOWER can prove falsity using a certified common witness.
+ *  Unsupported or incomplete evidence, out-of-horizon queries and exhausted
+ *  proof budgets yield indeterminacy. Structural or invalid-clock errors throw.
+ */
+ValidatedKleenean all(const STLFormula&, const DiscreteEvolutionRun&, const Integer& horizon,
+                      const Integer& time, const STLSignalFamilyMonitorOptions& = {});
+/** @brief Existential dual: LOWER can prove truth and UPPER can prove falsity. */
+ValidatedKleenean exists(const STLFormula&, const DiscreteEvolutionRun&, const Integer& horizon,
+                         const Integer& time, const STLSignalFamilyMonitorOptions& = {});
+/** @brief Universal path quantifier for a native discrete run. */
+inline ValidatedKleenean A(const STLFormula& f, const DiscreteEvolutionRun& run, const Integer& horizon,
+                           const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
+    return all(f, run, horizon, time, options);
+}
+/** @brief Existential path quantifier for a native discrete run. */
+inline ValidatedKleenean E(const STLFormula& f, const DiscreteEvolutionRun& run, const Integer& horizon,
+                           const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
+    return exists(f, run, horizon, time, options);
+}
+
 /** @brief A finite continuous-time enclosure oracle backed by a snapshot of a complete ordinary orbit.
  *
  * The clock must have a certified singleton value on the initial and all
