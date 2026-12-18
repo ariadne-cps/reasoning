@@ -83,3 +83,34 @@ and an opaque callback without the native numerical contract. Independent
 UPPER and LOWER runs are not automatically treated as one physical family;
 that requires an explicit common-source contract. Continuous and hybrid
 adapters remain separate work.
+
+## Native continuous UPPER path coverage
+
+The ordinary continuous EvolutionRun currently has no explicit numerical
+coverage certificate equivalent to DiscreteImageContract. Therefore the
+continuous A/E overloads require an explicit STLContinuousCoverageContract.
+COMPLETE_OUTER_FLOW is a caller precondition about the admissible source,
+existence on the verification domain and the numerical outer coverage of
+all accepted operations; UNVERIFIED produces indeterminacy. It is not a
+nonemptiness certificate. The adapter does not infer a numerical contract
+from structural completeness or from the UPPER label alone.
+
+The native history is audited for consistent absolute singleton clocks,
+positive accepted flow durations, reach-clock coverage of each step,
+same-clock reconditioning and recombination, and terminal horizons at
+least as long as requested (UPPER can round the duration outward). The
+query uses an exact rational absolute clock and a relative horizon. The
+adapter follows terminal provenance back to each admitted initial chart,
+keeping only the reach pieces of that path. Each recombined suffix is
+shared logically with every source prefix. The established continuous
+observation adapter is reused on a temporary per-path Orbit, not on the
+flattened full run. The STL monitor controls the lazy enumeration budget
+and the continuous temporal evaluation. The preliminary audit is not
+bounded by the cover budget. A full cover certifies universal truth or
+existential falsity, not physical existence.
+
+Regression cases cover unsplit versus split sources, shared suffixes,
+cover budgets, unverified contracts, out-of-horizon queries, zero duration
+and the deliberate absence of continuous LOWER witnesses. No LOWER
+feasibility or trajectory correlation is inferred from individual reach
+or endpoint enclosures; a native witness certificate is still required.

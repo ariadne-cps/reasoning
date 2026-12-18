@@ -774,6 +774,250 @@ STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosur
 }
 namespace {
 
+using NativeContinuousRun = ContinuousTimeEvolver<ValidatedTag>::EvolutionRun;
+using ContinuousStepKind = ContinuousTimeEvolver<ValidatedTag>::StepKind;
+
+/** @brief Adapt complete native UPPER paths without interpreting them as witnesses. */
+class NativeContinuousCoverFamily final : public ContinuousTimeSignalFamilyInterface {
+    const NativeContinuousRun& _run;
+    Rational _horizon;
+    Rational _first;
+    RealSpace _space;
+
+  public:
+    NativeContinuousCoverFamily(const NativeContinuousRun& run, const Rational& horizon,
+                                const Rational& first, const RealSpace& space)
+        : _run(run), _horizon(horizon), _first(first), _space(space) {}
+
+    bool visit_cover(const CoverVisitor& visit) const override {
+        const auto& history = _run.history;
+        const auto root = history.root();
+        if (!root || _run.semantics != Semantics::UPPER) {
+            return false;
+        }
+        const auto& initial = history.object(*root).entries.front().work;
+        if (Rational(initial.first) != Rational(0)) {
+            return false;
+        }
+        const auto entry_at = [&](EvolutionCheckpointId id) -> const auto& {
+            return history.object(id.trajectory).entries.at(id.entry);
+        };
+        std::vector<DerivationTreeNodeId> nodes{*root};
+        std::vector<EvolutionCheckpointId> terminals;
+        for (std::size_t n = 0u; n != nodes.size(); ++n) {
+            const auto node = nodes[n];
+            const auto children = history.children(node);
+            nodes.insert(nodes.end(), children.begin(), children.end());
+            const auto& trajectory = history.object(node);
+            const auto& entries = trajectory.entries;
+            const auto& sources = history.metadata(node).recombined_checkpoints;
+            const Rational seed_time(entries.front().work.first);
+            for (const auto source: sources) {
+                if (Rational(entry_at(source).work.first) != seed_time || seed_time <= Rational(0)) {
+                    return false;
+                }
+            }
+            for (std::size_t i = 0u; i != entries.size(); ++i) {
+                const auto& entry = entries[i];
+                const Rational tick(entry.work.first);
+                if (tick < Rational(0) || entry.work.second.state_auxiliary_space() != _space ||
+                    singleton_clock(entry.work.second) != _first + tick) {
+                    return false;
+                }
+                if (!entry.result) {
+                    const bool retired = std::find(trajectory.retired_entries.begin(), trajectory.retired_entries.end(), i)
+                                         != trajectory.retired_entries.end();
+                    if (!retired || tick <= Rational(0) || i + 1u != entries.size()) {
+                        return false;
+                    }
+                    continue;
+                }
+                const auto& result = *entry.result;
+                switch (result.kind) {
+                    case ContinuousStepKind::INITIAL_SUBDIVISION:
+                        if (i != 0u || tick != Rational(0) || !sources.empty() ||
+                            result.successors.empty() || !result.contributions.empty()) {
+                            return false;
+                        }
+                        for (const auto next: result.successors) {
+                            if (next.trajectory == node || next.entry != 0u ||
+                                Rational(entry_at(next).work.first) != tick) {
+                                return false;
+                            }
+                        }
+                        break;
+                    case ContinuousStepKind::RECONDITIONING:
+                    case ContinuousStepKind::ADVANCE: {
+                        if (result.successors.size() != 1u) {
+                            return false;
+                        }
+                        const auto next = result.successors.front();
+                        if (next.trajectory != node || next.entry != i + 1u) {
+                            return false;
+                        }
+                        const Rational end(entry_at(next).work.first);
+                        if (result.kind == ContinuousStepKind::RECONDITIONING) {
+                            if (end != tick || !result.contributions.empty()) {
+                                return false;
+                            }
+                            break;
+                        }
+                        if (end <= tick) {
+                            return false;
+                        }
+                        // Necessary clock coverage of this accepted flow
+                        // step, not a proof of the numerical tube contract.
+                        std::vector<RationalInterval> clocks;
+                        SizeType endpoints = 0u;
+                        for (const auto& contribution: result.contributions) {
+                            const auto& enclosure = contribution.enclosure;
+                            if (enclosure.state_auxiliary_space() != _space) {
+                                return false;
+                            }
+                            if (contribution.kind == EvolutionSetKind::REACH) {
+                                if (!definitely(enclosure.is_empty())) {
+                                    clocks.push_back(enclosure_clock_range(enclosure));
+                                }
+                            } else if (contribution.kind == EvolutionSetKind::INTERMEDIATE &&
+                                       singleton_clock(enclosure) == _first + end) {
+                                ++endpoints;
+                            } else {
+                                return false;
+                            }
+                        }
+                        std::sort(clocks.begin(), clocks.end(), [](const auto& lhs, const auto& rhs) {
+                            return lhs.lower_bound() < rhs.lower_bound();
+                        });
+                        Rational covered = _first + tick;
+                        for (const auto& clock: clocks) {
+                            if (clock.lower_bound() > covered) {
+                                break;
+                            }
+                            if (clock.upper_bound() > covered) {
+                                covered = clock.upper_bound();
+                            }
+                        }
+                        if (endpoints != 1u || covered < _first + end) {
+                            return false;
+                        }
+                        break;
+                    }
+                    case ContinuousStepKind::HORIZON:
+                        if (tick < _horizon || !result.successors.empty() ||
+                            result.contributions.size() != 1u ||
+                            result.contributions.front().kind != EvolutionSetKind::FINAL ||
+                            result.contributions.front().enclosure.state_auxiliary_space() != _space ||
+                            singleton_clock(result.contributions.front().enclosure) != _first + tick ||
+                            i + 1u != entries.size()) {
+                            return false;
+                        }
+                        terminals.push_back({node, i});
+                        break;
+                    default:
+                        return false;
+                }
+            }
+        }
+        // Keep only reach contributions on one provenance path at a time.
+        // Replacement branches share the suffix but retain their own prefix.
+        std::vector<const LabelledEnclosure*> reach;
+        const auto traverse = [&](const auto& self, EvolutionCheckpointId id,
+                                  const LabelledEnclosure& terminal) -> bool {
+            const auto saved = reach.size();
+            const auto& entries = history.object(id.trajectory).entries;
+            for (std::size_t i = 0u; i <= id.entry; ++i) {
+                if (entries[i].result) {
+                    for (const auto& contribution: entries[i].result->contributions) {
+                        if (contribution.kind == EvolutionSetKind::REACH) {
+                            reach.push_back(&contribution.enclosure);
+                        }
+                    }
+                }
+            }
+            bool completed = true;
+            const auto& sources = history.metadata(id.trajectory).recombined_checkpoints;
+            if (sources.empty()) {
+                const auto& seed = entries.front().work.second;
+                if (Rational(entries.front().work.first) != Rational(0)) {
+                    completed = false;
+                } else if (!definitely(seed.is_empty())) {
+                    // Reuse the established continuous observation adapter
+                    // for this path only, never the flattened entire run.
+                    Orbit<LabelledEnclosure> path(seed, TimeDomainType::CONTINUOUS, Semantics::NONE);
+                    for (const auto* piece: reach) {
+                        path.adjoin_reach(*piece);
+                    }
+                    path.adjoin_final(terminal);
+                    std::optional<STLContinuousOrbitSignal> signal;
+                    try {
+                        signal.emplace(path);
+                    } catch (const std::invalid_argument&) {
+                        completed = false;
+                    }
+                    if (signal) {
+                        completed = visit(*signal);
+                    }
+                }
+            } else {
+                for (const auto source: sources) {
+                    if (!self(self, source, terminal)) {
+                        completed = false;
+                        break;
+                    }
+                }
+            }
+            reach.resize(saved);
+            return completed;
+        };
+        for (const auto terminal: terminals) {
+            const auto& final = entry_at(terminal).result->contributions.front().enclosure;
+            if (!traverse(traverse, terminal, final)) {
+                return false;
+            }
+        }
+        return !terminals.empty();
+    }
+};
+
+ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const NativeContinuousRun& run,
+                                         const Rational& horizon, const Rational& time,
+                                         STLContinuousCoverageContract contract, const STLSignalFamilyMonitorOptions& family_options,
+                                         const STLContinuousMonitorOptions& continuous, bool universal) {
+    if (!is_finite(horizon) || horizon < Rational(0) || !is_finite(time)) {
+        throw std::invalid_argument("Invalid native continuous STL query");
+    }
+    validate_evolution_history(run.history);
+    const auto root = run.history.root();
+    if (!root || run.semantics != Semantics::UPPER ||
+        contract != STLContinuousCoverageContract::COMPLETE_OUTER_FLOW) {
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    }
+    const auto& seed = run.history.object(*root).entries.front().work.second;
+    const auto first = singleton_clock(seed);
+    if (time < first || time + formula.horizon() > first + horizon) {
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    }
+    const NativeContinuousCoverFamily family(run, horizon, first, seed.state_auxiliary_space());
+    return universal ? all(formula, family, time, family_options, continuous)
+                     : exists(formula, family, time, family_options, continuous);
+}
+
+} // namespace
+
+ValidatedKleenean all(const STLFormula& formula, const NativeContinuousRun& run,
+                      const Rational& horizon, const Rational& time, STLContinuousCoverageContract contract,
+                      const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    return quantify_continuous_run(formula, run, horizon, time, contract, family, continuous, true);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const NativeContinuousRun& run,
+                         const Rational& horizon, const Rational& time, STLContinuousCoverageContract contract,
+                         const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    return quantify_continuous_run(formula, run, horizon, time, contract, family, continuous, false);
+}
+
+namespace {
+
 // Only state formulae can be evaluated on one witness without stitching
 // together independently certified enclosures at different times.
 bool is_state_formula(const STLFormula& formula) {
