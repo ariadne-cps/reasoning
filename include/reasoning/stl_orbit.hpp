@@ -30,8 +30,10 @@
 #define ARIADNE_REASONING_STL_ORBIT_HPP
 
 #include <map>
+#include <optional>
 #include <vector>
 
+#include "evolution/discrete_trajectory_evidence.hpp"
 #include "evolution/orbit.hpp"
 #include "stl/monitor.hpp"
 
@@ -122,6 +124,40 @@ FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, con
 /** @brief Enclose per-trajectory smooth robustness for complete UPPER coverage; otherwise return the entire interval. */
 FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&,
                          const STLSmoothSemantics&);
+
+/** @brief Work bounds for monitor-side search of a common discrete parameter box.
+ *  @details The box budget is shared across all admitted LOWER candidates.
+ *  Depth zero permits checking the unrefined terminal domains.
+ */
+struct STLDiscreteWitnessSearchOptions {
+    SizeType maximum_depth = 8u;
+    SizeType maximum_boxes = 256u;
+};
+
+/** @brief A feasible common parameter box certifying a formula on one LOWER trajectory family.
+ *  @details The candidate identities refer to the supplied native run.
+ *  Existence is conditional on its physical initial-source and defined-dynamics
+ *  contract. Every choice in the returned nonempty box satisfies the formula.
+ */
+struct STLDiscreteWitness {
+    DiscreteWitnessCandidate candidate;
+    ExactBoxType terminal_parameters;
+};
+
+/** @brief Search for a common LOWER parameter box certifying a discrete STL formula.
+ *  @details The horizon is the full relative integer horizon of the run;
+ *  time is an absolute integer clock. Only full formula horizons are checked.
+ *  Uses the existing validated STL monitor on each common feasible box,
+ *  retaining the same parameter choices for all atoms and times. The
+ *  supplied native source must represent actual admissible initial states
+ *  and the dynamics must be defined on them. Never modifies the history.
+ *  Exhaustion, infeasibility not proved, unsupported candidates and
+ *  inconclusive formula bounds return nullopt, not proof of nonexistence.
+ *  An invalid clock/query or structurally inconsistent history is rejected.
+ */
+std::optional<STLDiscreteWitness> find_discrete_stl_witness(
+    const STLFormula&, const DiscreteEvolutionRun&, const Integer& horizon,
+    const Integer& time, const STLDiscreteWitnessSearchOptions& = {});
 
 /** @brief A finite continuous-time enclosure oracle backed by a snapshot of a complete ordinary orbit.
  *

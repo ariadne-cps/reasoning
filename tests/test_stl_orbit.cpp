@@ -31,6 +31,7 @@
 #include "ariadne-testing.hpp"
 #include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
+#include "evolution/discrete_time_inclusion_evolver.hpp"
 #include "integration/integrator.hpp"
 #include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
@@ -264,6 +265,58 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(smooth.upper_raw() == FloatDP::inf(dp));
     }
 
+    void test_discrete_stl_witness_search() {
+        const RealVariable x("x");
+        const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = -x});
+        DiscreteTimeEvolver<ValidatedTag> evolver(equation);
+        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto run = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
+        const auto positive = predicate(RealExpression(x) > 0);
+        const auto negative = predicate(RealExpression(x) < 0);
+        const auto alternating = positive && F(negative, {1, 1}) && F(positive, {2, 2});
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(2), Integer(0), {0u, 32u}));
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(2), Integer(0), {8u, 0u}));
+        const auto witness = find_discrete_stl_witness(alternating, run, Integer(2), Integer(0));
+        ARIADNE_TESTING_REQUIRE(witness.has_value());
+        const auto identity = EffectiveVectorMultivariateFunction::identity(1u);
+        const auto ranges = discrete_witness_ranges(run, Integer(2), witness->candidate,
+                                                     witness->terminal_parameters, identity[0u]);
+        ARIADNE_TESTING_REQUIRE(ranges.has_value() && ranges->size() == 3u);
+        ARIADNE_TESTING_PROVE(ranges->at(0u).lower_bound().raw() > 0);
+        ARIADNE_TESTING_PROVE(ranges->at(1u).upper_bound().raw() < 0);
+        ARIADNE_TESTING_PROVE(ranges->at(2u).lower_bound().raw() > 0);
+        // Positive observations exist separately at both ticks, but not
+        // on the same trajectory. Search exhaustion is not a refutation.
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(G(positive, {0, 1}), run, Integer(2), Integer(0)));
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(2), Integer(1)));
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(3), Integer(0)));
+        const auto upper = evolver.evolution_history(initial, Integer(2), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, upper, Integer(2), Integer(0)));
+        // A terminal singleton is checked even when it cannot be split.
+        const auto point = evolver.enclosure(ExactBoxType({{0.5_x, 0.5_x}}));
+        const auto point_run = evolver.evolution_history(point, Integer(0), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(find_discrete_stl_witness(positive, point_run, Integer(0), Integer(0), {0u, 1u}).has_value());
+        validate_evolution_history(run.history);
+    }
+
+    void test_discrete_stl_input_witness_search() {
+        const RealVariable x("x"), u("u"), a("a");
+        const DifferenceAlgebraicInclusion inclusion(
+            List<PrimedRealAssignment>{next(x) = x + u},
+            List<RealAssignment>{let(a) = x + u},
+            RealVariablesBox({-1 <= u <= 1}));
+        DiscreteTimeInclusionEvolver evolver(inclusion);
+        const auto initial = evolver.enclosure(ExactBoxType({{0, 0}}));
+        const auto run = evolver.evolution_history(initial, Integer(1), Semantics::LOWER);
+        const auto positive_input = predicate(RealExpression(a) > 0);
+        const auto positive_state = predicate(RealExpression(x) > 0);
+        const auto negative_state = predicate(RealExpression(x) < 0);
+        const auto consistent = positive_input && F(positive_state, {1, 1});
+        const auto inconsistent = positive_input && F(negative_state, {1, 1});
+        ARIADNE_TESTING_PROVE(find_discrete_stl_witness(consistent, run, Integer(1), Integer(0)).has_value());
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(inconsistent, run, Integer(1), Integer(0)));
+    }
+
     void test_validated_continuous_orbit() {
         const RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
@@ -392,6 +445,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_single_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_discrete_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_orbit_semantics);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_discrete_stl_witness_search);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_discrete_stl_input_witness_search);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

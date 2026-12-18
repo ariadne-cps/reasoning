@@ -29,9 +29,11 @@
 #include "reasoning/stl_orbit.hpp"
 
 #include <algorithm>
+#include <deque>
 #include <optional>
 #include <stdexcept>
 
+#include "function/functional.hpp"
 #include "function/taylor_model.hpp"
 
 namespace Ariadne {
@@ -304,6 +306,125 @@ FloatDPBounds enclosure_observation_hull(const EffectiveScalarMultivariateFuncti
 
 FloatDPBounds STLDiscreteOrbitSignal::evaluate_range(const EffectiveScalarMultivariateFunction& f, SizeType i) const {
     return enclosure_observation_hull(f, _space, _groups.at(step(i)));
+}
+
+namespace {
+
+/** @brief Read-only signal on prefixes of a single certified terminal box. */
+class DiscreteWitnessSignal final : public DiscreteTimeSignalInterface<ValidatedTag> {
+    const DiscreteEvolutionRun& _run;
+    DiscreteWitnessCandidate _candidate;
+    std::vector<ExactBoxType> _boxes;
+    Integer _first;
+    RealSpace _space;
+
+    const LabelledEnclosure& enclosure(SizeType i) const {
+        return _run.history.object(_candidate.seed.trajectory).entries.at(i).work.enclosure;
+    }
+
+  public:
+    DiscreteWitnessSignal(const DiscreteEvolutionRun& run, const DiscreteWitnessCandidate& candidate,
+                          std::vector<ExactBoxType> boxes, const Integer& first)
+        : _run(run), _candidate(candidate), _boxes(std::move(boxes)), _first(first),
+          _space(enclosure(0u).state_auxiliary_space()) {}
+
+    const RealSpace& space() const override { return _space; }
+    SizeType size() const override { return _boxes.size(); }
+    Integer first_step() const override { return _first; }
+
+    ValueType evaluate(const Integer& k) const override {
+        const auto i = index(Rational(k));
+        const auto map = enclosure(i).state_auxiliary_function();
+        const auto& box = _boxes.at(i);
+        const UpperBoxType range = box.dimension() == 0u ? UpperBoxType(map.range())
+                                                        : UpperBoxType(Ariadne::apply(map, box));
+        return stl_compact_set(cast_exact_box(range));
+    }
+
+    using SampledSignalInterface<ValidatedTag>::evaluate_range;
+    FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction& f, SizeType i) const override {
+        if (f.argument_size() != _space.dimension())
+            throw std::invalid_argument("STL witness observation dimension mismatch");
+        const auto map = compose(f, enclosure(i).state_auxiliary_function());
+        const auto& box = _boxes.at(i);
+        const UpperIntervalType range = box.dimension() == 0u ? map.range() : Ariadne::apply(map, box);
+        const auto l = range.lower_bound().raw();
+        const auto u = range.upper_bound().raw();
+        if (is_nan(l) || is_nan(u) || l > u)
+            throw std::invalid_argument("Invalid STL witness observation range");
+        return FloatDPBounds(l, u);
+    }
+};
+
+} // namespace
+
+std::optional<STLDiscreteWitness> find_discrete_stl_witness(
+    const STLFormula& formula, const DiscreteEvolutionRun& run, const Integer& horizon,
+    const Integer& time, const STLDiscreteWitnessSearchOptions& options) {
+    const auto evidence = discrete_horizon_evidence(run, horizon);
+    const auto root = run.history.root();
+    if (!root || run.semantics != Semantics::LOWER)
+        return std::nullopt;
+    const auto& seed = run.history.object(*root).entries.front().work.enclosure;
+    const Integer first = discrete_clock(seed);
+    if (time < first || Rational(time) + formula.horizon() > Rational(first + horizon))
+        return std::nullopt;
+
+    struct Work {
+        DiscreteWitnessCandidate candidate;
+        ExactBoxType box;
+        SizeType depth;
+    };
+    std::deque<Work> pending;
+    // Breadth-first across candidates: one difficult source cannot consume
+    // the whole refinement depth before another source is considered.
+    for (const auto& candidate: evidence.lower_candidates) {
+        const auto& entries = run.history.object(candidate.seed.trajectory).entries;
+        bool compatible = true;
+        for (const auto& entry: entries) {
+            if (entry.work.enclosure.state_auxiliary_space() != seed.state_auxiliary_space() ||
+                discrete_clock(entry.work.enclosure) != first + entry.work.tick) {
+                compatible = false;
+                break;
+            }
+        }
+        if (!compatible)
+            continue;
+        auto box = entries.at(candidate.terminal.entry).work.enclosure.reduced_domain();
+        if (!box.is_empty() && definitely(box.is_bounded()))
+            pending.push_back({candidate, std::move(box), 0u});
+    }
+    for (SizeType tested = 0u; tested < options.maximum_boxes && !pending.empty(); ++tested) {
+        auto work = std::move(pending.front());
+        pending.pop_front();
+        auto boxes = discrete_witness_parameter_boxes(run, horizon, work.candidate, work.box);
+        if (boxes) {
+            const DiscreteWitnessSignal signal(run, work.candidate, std::move(*boxes), first);
+            const auto result = satisfies(formula, signal, Rational(time));
+            if (definitely(result))
+                return STLDiscreteWitness{work.candidate, std::move(work.box)};
+            if (!possibly(result))
+                continue;
+        }
+        // Unproved feasibility is not infeasibility: refine it as well as
+        // boxes with an inconclusive formula. No failure implies absence.
+        if (work.depth >= options.maximum_depth)
+            continue;
+        bool splittable = false;
+        for (SizeType i = 0u; i != work.box.dimension(); ++i)
+            if (work.box[i].lower_bound() < work.box[i].upper_bound()) {
+                splittable = true;
+                break;
+            }
+        if (!splittable)
+            continue;
+        const auto children = work.box.split();
+        if (!same(children.first, work.box) && !children.first.is_empty())
+            pending.push_back({work.candidate, children.first, work.depth + 1u});
+        if (!same(children.second, work.box) && !children.second.is_empty())
+            pending.push_back({work.candidate, children.second, work.depth + 1u});
+    }
+    return std::nullopt;
 }
 
 STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>& orbit) {
