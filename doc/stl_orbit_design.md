@@ -59,9 +59,10 @@ its full relative horizon and an absolute integer query time. They retain
 the full-formula-horizon restriction of the native witness query. They
 reuse the STL family monitor for both quantifiers. A LOWER run contributes
 only feasible witness candidates; a UPPER run contributes only outer cover
-pieces, after the Evolution horizon/contract audit and absolute-clock and
-label checks. A run is not an existence proof merely because it is UPPER.
-An absent terminal or unrecognized numerical contract gives no coverage.
+pieces, after the Evolution horizon audit and absolute-clock and label
+checks. A run is not an existence proof merely because it is UPPER.
+An absent terminal or NONE semantics gives no coverage. Evolution assigns
+NONE to arbitrary callback runs, irrespective of their scheduling policy.
 
 The UPPER adapter enumerates terminal-to-seed paths lazily. Initial
 subdivision ancestors do not introduce extra samples. At an accepted
@@ -79,7 +80,7 @@ limits visited nonempty cover pieces, not the preliminary history audit.
 The regression distinguishes a split sign-flipping map from an unsplit
 pointwise hull, exercises a shared recombination suffix, both directions
 of the quantifiers, exact cover budget boundaries, incomplete horizons,
-and an opaque callback without the native numerical contract. Independent
+and opaque callbacks with NONE semantics. Independent
 UPPER and LOWER runs are not automatically treated as one physical family;
 that requires an explicit common-source contract. Continuous and hybrid
 adapters remain separate work.
@@ -113,3 +114,13 @@ cover budgets, out-of-horizon queries, zero duration
 and the deliberate absence of continuous LOWER witnesses. No LOWER
 feasibility or trajectory correlation is inferred from individual reach
 or endpoint enclosures; a native witness certificate is still required.
+
+## Single producer semantics
+
+Native discrete and continuous monitoring consume the producer's Semantics.
+Reasoning does not classify numerical producers by equation or inclusion,
+and requires no additional image-contract selector. Discrete common-prefix
+feasibility remains an Evolution operation; the adapter consumes its
+result without inspecting the numerical producer category. Tests verify
+that generic callbacks scheduled as either UPPER or LOWER cannot produce
+certified quantified evidence when the actual result semantics is NONE.

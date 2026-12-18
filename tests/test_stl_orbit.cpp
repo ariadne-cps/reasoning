@@ -344,14 +344,22 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(A(eventually, merged, horizon, start, {1u, 0u, 0u})));
         ARIADNE_TESTING_PROVE(definitely(A(eventually, merged, horizon, start, {2u, 0u, 0u})));
 
-        // A structurally identical callback run does not have a native
-        // numerical coverage contract.
+        // Scheduling an arbitrary callback as UPPER does not make its
+        // numerical result validated: the producer reports NONE.
         const auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
             [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
                 return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
             });
+        ARIADNE_TESTING_PROVE(opaque.semantics == Semantics::NONE);
         ARIADNE_TESTING_PROVE(unknown(A(truth(), opaque, start, start)));
         ARIADNE_TESTING_PROVE(unknown(E(falsity(), opaque, start, start)));
+        const auto opaque_lower = run_discrete_evolution_history(initial, Semantics::LOWER,
+            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+            });
+        ARIADNE_TESTING_PROVE(opaque_lower.semantics == Semantics::NONE);
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), opaque_lower, start, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(falsity(), opaque_lower, start, start)));
     }
 
     void test_discrete_stl_input_witness_search() {
