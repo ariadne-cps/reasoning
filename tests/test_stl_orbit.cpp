@@ -36,6 +36,7 @@
 #include "evolution/hybrid_discrete_time_evolver.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "function/taylor_function.hpp"
+#include "hybrid/hybrid_box_set.hpp"
 #include "integration/integrator.hpp"
 #include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
