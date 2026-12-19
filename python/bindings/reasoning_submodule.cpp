@@ -436,7 +436,9 @@ void export_discrete_stl_witness(pybind11::module& module) {
 
 void export_stl_orbit(pybind11::module& module) {
     namespace py = pybind11;
-    py::class_<STLContinuousOrbitSignal, ContinuousTimeSignalInterface<ValidatedTag>, std::shared_ptr<STLContinuousOrbitSignal>>(module, "STLContinuousOrbitSignal");
+    py::class_<STLContinuousOrbitSignal, ContinuousTimeSignalInterface<ValidatedTag>, std::shared_ptr<STLContinuousOrbitSignal>>(module, "STLContinuousOrbitSignal")
+        .def(py::init<const Orbit<LabelledEnclosure>&>(), py::arg("orbit"))
+        .def(py::init<const Orbit<LabelledEnclosure>&, const RealSpace&>(), py::arg("orbit"), py::arg("observed"));
     module.def("make_continuous_stl_signal", [](const Orbit<LabelledEnclosure>& orbit) {
         return make_continuous_stl_signal(orbit);
     }, py::arg("orbit"));

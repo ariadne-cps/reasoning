@@ -265,3 +265,28 @@ also exposes its options and witness seed/terminal identifiers (tree node
 and entry index) and common parameter box, returning None on failure.
 A composed-module integration test covers the four paradigms, both proof
 directions, paired evidence, exhausted budgets and the discrete witness.
+
+## Named observation spaces across hybrid modes
+
+For symbolic STL formulas, use their named variables as a common ordered
+observation space, rather than requiring identical full state/auxiliary
+spaces across modes. In each numerical chart, compose the scalar margin
+with a coordinate projection by variable identity before evaluating its
+validated range. The original numerical maps, constraints and clock
+sections remain intact. Extra local coordinates and changes in ordering
+are therefore harmless, without replacing the state by independent
+coordinate intervals for scalar evaluation.
+
+The continuous oracle also supports an explicit ordered projection in
+C++ and Python; its original one-argument constructor still checks
+identical spaces. A formula containing any positional atom instead keeps
+the full initial ordered space and requires each chart to match it exactly.
+A missing named variable prevents that path from supplying a certificate,
+even if the variable would only be queried at a time when it is present;
+no convention for undefined variables or event/location predicates is
+introduced. For UPPER an incompatible path prevents complete coverage;
+LOWER can still use other compatible witnesses. Constant formulas have
+no named observation requirements. Tests exercise additional target-mode
+auxiliary variables on urgent resets in both hybrid paradigms, both
+quantifiers, missing names and positional atoms. Existing paired and
+single-result Python entry points automatically use the same adapters.

@@ -559,6 +559,63 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!definitely(impossible) && possibly(impossible));
     }
 
+    void test_hybrid_observation_spaces() {
+        const RealVariable x("x"), b("b");
+        const DiscreteLocation mode(1), target(2);
+        const DiscreteEvent event("reset");
+        const auto unknown = [](const ValidatedKleenean& result) {
+            return !definitely(result) && possibly(result);
+        };
+        const auto positional = predicate(EffectiveScalarMultivariateFunction::coordinate(1u, 0u), STLComparison::Greater);
+        const auto named = predicate(RealExpression(x) > Real(2));
+        const auto missing = predicate(RealExpression(b) > Real(2));
+        const HybridExactBox initial(mode, RealSpace({x}), ExactBoxType({{0, 0}}));
+
+        DiscreteTimeHybridAutomaton discrete;
+        discrete.new_mode(mode, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x}));
+        discrete.new_mode(target, DifferenceAlgebraicEquation(
+            List<PrimedRealAssignment>{next(x) = x}, List<RealAssignment>{let(b) = 2 * x}));
+        discrete.new_urgent_transition(mode, event, target, {next(x) = x + 3}, x >= -1);
+        HybridDiscreteTimeEvolver<ValidatedTag> stepping(discrete);
+        const EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
+        const HybridEnclosure source(initial, config);
+        const Integer step(1), zero_step(0);
+        const HybridDiscreteTimeTerminationCriterion discrete_end(zero_step, step);
+        const auto du = stepping.orbit(source, discrete_end, Semantics::UPPER);
+        const auto dl = stepping.orbit(source, discrete_end, Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(!du.final().empty());
+        ARIADNE_TESTING_PROVE(du.initial().state_auxiliary_space() != (*du.final().begin()).state_auxiliary_space());
+        const auto at_step = F(named, {1, 1});
+        ARIADNE_TESTING_PROVE(definitely(A(at_step, du, dl, step, zero_step)));
+        ARIADNE_TESTING_PROVE(definitely(E(at_step, du, dl, step, zero_step)));
+        ARIADNE_TESTING_PROVE(definitely(A(truth(), du, step, zero_step)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(missing, {1, 1}), du, step, zero_step)));
+        ARIADNE_TESTING_PROVE(unknown(E(F(missing, {1, 1}), dl, step, zero_step)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(positional, {1, 1}), du, step, zero_step)));
+
+        ContinuousTimeHybridAutomaton continuous;
+        continuous.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        continuous.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
+            List<DottedRealAssignment>{dot(x) = 0}, List<RealAssignment>{let(b) = 2 * x}));
+        continuous.new_transition(mode, event, target, {next(x) = x + 3}, x >= -1, EventKind::URGENT);
+        HybridContinuousTimeEvolver<ValidatedTag> flowing(continuous);
+        flowing.set_integrator(GradedTaylorSeriesIntegrator(1e-3));
+        flowing.configuration().set_maximum_step_size(0.125);
+        const Rational duration(1, 4), zero_time(0);
+        const HybridTime continuous_end(0.25_x, 3);
+        const auto cu = flowing.orbit(initial, continuous_end, Semantics::UPPER);
+        const auto cl = flowing.orbit(initial, continuous_end, Semantics::LOWER);
+        ARIADNE_TESTING_REQUIRE(!cu.final().empty());
+        ARIADNE_TESTING_PROVE(cu.initial().state_auxiliary_space() != (*cu.final().begin()).state_auxiliary_space());
+        const auto at_end = F(named, {duration, duration});
+        ARIADNE_TESTING_PROVE(definitely(A(at_end, cu, cl, duration, zero_time)));
+        ARIADNE_TESTING_PROVE(definitely(E(at_end, cu, cl, duration, zero_time)));
+        ARIADNE_TESTING_PROVE(definitely(A(truth(), cu, duration, zero_time)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(missing, {duration, duration}), cu, duration, zero_time)));
+        ARIADNE_TESTING_PROVE(unknown(E(F(missing, {duration, duration}), cl, duration, zero_time)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(positional, {duration, duration}), cu, duration, zero_time)));
+    }
+
     void test_quantified_continuous_run() {
         const RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
@@ -765,6 +822,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_discrete_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_continuous_upper_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_continuous_inclusion);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_hybrid_observation_spaces);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_run);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

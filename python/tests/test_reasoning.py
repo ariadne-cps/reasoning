@@ -161,6 +161,9 @@ def test_stl_validated_continuous_orbit():
     orbit = evolver.orbit(evolver.enclosure(box), a.Real(1)/2, a.Semantics.UPPER)
     signal = a.make_continuous_stl_signal(orbit)
     assert signal.domain() == (a.Rational(0), a.Rational(1, 2))
+    projected = a.STLContinuousOrbitSignal(orbit, a.RealSpace([x]))
+    assert projected.domain() == signal.domain()
+    assert projected.space().dimension() == 1
     options = a.STLContinuousMonitorOptions(a.Rational(1, 8))
     safe = a.G(a.predicate(a.RealExpression(x) > a.Real(-1)), (0, a.Rational(1, 2)))
     assert a.definitely(a.satisfies(safe, orbit, 0, options))

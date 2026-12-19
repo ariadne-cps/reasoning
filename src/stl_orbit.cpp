@@ -279,6 +279,57 @@ STLDiscreteOrbitSignal::ValueType STLDiscreteOrbitSignal::evaluate(const Integer
 
 namespace {
 
+/** @brief Check availability of a named observation space in one chart. */
+bool contains_observation_space(const RealSpace& local, const RealSpace& observed) {
+    for (const auto& variable: observed.variables())
+        if (!local.contains(variable))
+            return false;
+    return true;
+}
+
+/** @brief Express a scalar observation in the chart's own coordinate order. */
+EffectiveScalarMultivariateFunction local_observation_function(
+    const EffectiveScalarMultivariateFunction& f, const RealSpace& observed, const RealSpace& local) {
+    if (f.argument_size() != observed.dimension() || !contains_observation_space(local, observed))
+        throw std::invalid_argument("STL orbit observation space mismatch");
+    if (local == observed)
+        return f;
+    EffectiveVectorMultivariateFunction projection(observed.dimension(), local.dimension());
+    for (SizeType i = 0u; i != observed.dimension(); ++i)
+        projection.set(i, EffectiveScalarMultivariateFunction::coordinate(local.dimension(), local.index(observed[i])));
+    return compose(f, projection);
+}
+
+bool has_positional_stl_atom(const STLFormula& formula) {
+    if (formula.kind() == STLFormulaKind::Atom)
+        return !formula.atomic_predicate().is_symbolic();
+    for (SizeType i = 0u; i != formula.arity(); ++i)
+        if (has_positional_stl_atom(formula.child(i)))
+            return true;
+    return false;
+}
+
+/** @brief Named formulas require their variables; positional ones retain the full initial ordering. */
+struct HybridObservationSpace {
+    RealSpace space;
+    bool positional;
+
+    bool accepts(const RealSpace& local) const {
+        if (positional)
+            return local == space;
+        return contains_observation_space(local, space);
+    }
+};
+
+HybridObservationSpace hybrid_observation_space(const STLFormula& formula, const RealSpace& initial) {
+    if (has_positional_stl_atom(formula))
+        return {initial, true};
+    RealSpace observed;
+    for (const auto& name: formula.variables())
+        observed.insert(RealVariable(name));
+    return {observed, false};
+}
+
 FloatDPBounds enclosure_observation_hull(const EffectiveScalarMultivariateFunction& f, const RealSpace& space,
                                          const std::vector<LabelledEnclosure>& pieces) {
     if (f.argument_size() != space.dimension()) {
@@ -286,7 +337,8 @@ FloatDPBounds enclosure_observation_hull(const EffectiveScalarMultivariateFuncti
     }
     std::optional<FloatDPBounds> hull;
     for (const auto& enclosure : pieces) {
-        const auto range = enclosure.range_of(f, EnclosureFunctionArguments::STATE_AUXILIARY);
+        const auto local = local_observation_function(f, space, enclosure.state_auxiliary_space());
+        const auto range = enclosure.range_of(local, EnclosureFunctionArguments::STATE_AUXILIARY);
         if (definitely(range.is_empty())) {
             continue;
         }
@@ -642,14 +694,21 @@ class HybridDiscretePathSignal final : public DiscreteTimeSignalInterface<Valida
 
     ValueType evaluate(const Integer& k) const override {
         const auto& enclosure = work(index(Rational(k))).enclosure;
-        return stl_compact_set(cast_exact_box(enclosure.continuous_set().state_auxiliary_set().bounding_box()));
+        const auto local = enclosure.state_auxiliary_space();
+        const auto full = cast_exact_box(enclosure.continuous_set().state_auxiliary_set().bounding_box());
+        FloatDPExactBox projected(_space.dimension());
+        for (SizeType i = 0u; i != _space.dimension(); ++i)
+            projected[i] = full[local.index(_space[i])];
+        return stl_compact_set(projected);
     }
 
     using SampledSignalInterface<ValidatedTag>::evaluate_range;
     FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction& f, SizeType i) const override {
         if (f.argument_size() != _space.dimension())
             throw std::invalid_argument("STL hybrid observation dimension mismatch");
-        const auto range = work(i).enclosure.range_of(f, EnclosureFunctionArguments::STATE_AUXILIARY);
+        const auto& enclosure = work(i).enclosure;
+        const auto local = local_observation_function(f, _space, enclosure.state_auxiliary_space());
+        const auto range = enclosure.range_of(local, EnclosureFunctionArguments::STATE_AUXILIARY);
         const auto l = range.lower_bound().raw();
         const auto u = range.upper_bound().raw();
         if (is_nan(l) || is_nan(u) || l > u)
@@ -659,9 +718,9 @@ class HybridDiscretePathSignal final : public DiscreteTimeSignalInterface<Valida
 };
 
 bool hybrid_path_has_space(const HybridDiscreteEvolutionRun& run, const HybridDiscretePath& path,
-                           const RealSpace& space) {
+                           const HybridObservationSpace& observation) {
     for (const auto id: path)
-        if (run.history.object(id.trajectory).entries.at(id.entry).work.enclosure.state_auxiliary_space() != space)
+        if (!observation.accepts(run.history.object(id.trajectory).entries.at(id.entry).work.enclosure.state_auxiliary_space()))
             return false;
     return true;
 }
@@ -708,20 +767,20 @@ class HybridDiscreteSTLFamily final : public DiscreteTimeSignalFamilyInterface {
     const HybridDiscreteEvolutionRun& _run;
     Integer _terminal;
     Integer _first;
-    RealSpace _space;
+    HybridObservationSpace _observation;
 
   public:
     HybridDiscreteSTLFamily(const HybridDiscreteEvolutionRun& run, const Integer& terminal,
-                            const Integer& first, const RealSpace& space)
-        : _run(run), _terminal(terminal), _first(first), _space(space) {}
+                            const Integer& first, const HybridObservationSpace& observation)
+        : _run(run), _terminal(terminal), _first(first), _observation(observation) {}
 
     bool visit_cover(const CoverVisitor& visit) const override {
         if (_run.semantics != Semantics::UPPER)
             return false;
         return visit_hybrid_discrete_paths(_run, _terminal, [&](const HybridDiscretePath& path) {
-            if (!hybrid_path_has_space(_run, path, _space))
+            if (!hybrid_path_has_space(_run, path, _observation))
                 return false;
-            const HybridDiscretePathSignal signal(_run, path, _space, _first);
+            const HybridDiscretePathSignal signal(_run, path, _observation.space, _first);
             return visit(signal);
         });
     }
@@ -730,13 +789,13 @@ class HybridDiscreteSTLFamily final : public DiscreteTimeSignalFamilyInterface {
         if (_run.semantics != Semantics::LOWER)
             return;
         visit_hybrid_discrete_paths(_run, _terminal, [&](const HybridDiscretePath& path) {
-            if (!hybrid_path_has_space(_run, path, _space))
+            if (!hybrid_path_has_space(_run, path, _observation))
                 return true;
             const auto id = path.front();
             auto box = _run.history.object(id.trajectory).entries.at(id.entry).work.enclosure.continuous_set().reduced_domain();
             if (box.is_empty() || !definitely(box.is_bounded()))
                 return true;
-            return visit(std::make_shared<HybridDiscreteSTLWitness>(_run, path, _terminal, _first, _space, std::move(box)));
+            return visit(std::make_shared<HybridDiscreteSTLWitness>(_run, path, _terminal, _first, _observation.space, std::move(box)));
         });
     }
 };
@@ -758,7 +817,7 @@ std::unique_ptr<DiscreteTimeSignalFamilyInterface> make_hybrid_discrete_family(c
     const auto terminal = first + horizon;
     if (time < first || Rational(time) + formula.horizon() > Rational(terminal))
         return {};
-    return std::make_unique<HybridDiscreteSTLFamily>(*run, terminal, first, initial.enclosure.state_auxiliary_space());
+    return std::make_unique<HybridDiscreteSTLFamily>(*run, terminal, first, hybrid_observation_space(formula, initial.enclosure.state_auxiliary_space()));
 }
 
 ValidatedKleenean quantify_hybrid_discrete(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
@@ -820,7 +879,14 @@ Rational singleton_clock(const LabelledEnclosure& enclosure) {
 } // namespace
 
 STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit)
-    : _space(orbit.initial().state_auxiliary_space()), _domain(Rational(0), Rational(0)) {
+    : STLContinuousOrbitSignal(orbit, orbit.initial().state_auxiliary_space(), true) {}
+
+STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit, const RealSpace& observed)
+    : STLContinuousOrbitSignal(orbit, observed, false) {}
+
+STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit, const RealSpace& observed,
+                                                   bool exact_space)
+    : _space(observed), _domain(Rational(0), Rational(0)) {
     if (orbit.time_domain_type() == TimeDomainType::DISCRETE) {
         throw std::invalid_argument("Cannot adapt a declared discrete orbit as continuous");
     }
@@ -829,8 +895,9 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
         throw std::invalid_argument("STL continuous orbit has an empty initial enclosure");
     }
     const Rational start = singleton_clock(initial);
-    const auto add = [this](const LabelledEnclosure& enclosure) {
-        if (enclosure.state_auxiliary_space() != _space) {
+    const auto add = [this, exact_space](const LabelledEnclosure& enclosure) {
+        const auto local = enclosure.state_auxiliary_space();
+        if ((exact_space && local != _space) || !contains_observation_space(local, _space)) {
             throw std::invalid_argument("STL continuous orbit variable space mismatch");
         }
         auto copy = enclosure;
@@ -1256,17 +1323,17 @@ LabelledEnclosure hybrid_continuous_observation(const HybridEnclosure& enclosure
 
 /** @brief Build the same conservative observation oracle for either semantics. */
 std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
-    const HybridContinuousEvolutionRun& run, const HybridContinuousPath& path, const RealSpace& space) {
+    const HybridContinuousEvolutionRun& run, const HybridContinuousPath& path, const HybridObservationSpace& observation) {
     const auto& history = *run.history;
     const auto entry_at = [&](EvolutionCheckpointId id) -> const HybridEvolutionEntry& {
         return history.object(id.trajectory).entries.at(id.entry);
     };
     const auto& seed = entry_at(path.checkpoints.front()).work.enclosure;
-    if (seed.state_auxiliary_space() != space)
+    if (!observation.accepts(seed.state_auxiliary_space()))
         return {};
     Orbit<LabelledEnclosure> observations(hybrid_continuous_observation(seed), TimeDomainType::CONTINUOUS, Semantics::NONE);
     const auto add = [&](const HybridEnclosure& enclosure) {
-        if (enclosure.state_auxiliary_space() != space)
+        if (!observation.accepts(enclosure.state_auxiliary_space()))
             return false;
         observations.adjoin_reach(hybrid_continuous_observation(enclosure));
         return true;
@@ -1286,11 +1353,11 @@ std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
         }
     }
     const auto& final = entry_at(path.checkpoints.back()).result->contributions.at(path.final_ordinal).enclosure;
-    if (final.state_auxiliary_space() != space)
+    if (!observation.accepts(final.state_auxiliary_space()))
         return {};
     observations.adjoin_final(hybrid_continuous_observation(final));
     try {
-        return std::make_shared<STLContinuousOrbitSignal>(observations);
+        return std::make_shared<STLContinuousOrbitSignal>(observations, observation.space);
     } catch (const std::invalid_argument&) {
         return {};
     }
@@ -1301,18 +1368,18 @@ class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterf
     const HybridContinuousEvolutionRun& _run;
     HybridContinuousPath _path;
     Rational _terminal;
-    RealSpace _space;
+    HybridObservationSpace _observation;
     ExactBoxType _box;
 
   public:
     HybridContinuousSTLWitness(const HybridContinuousEvolutionRun& run, HybridContinuousPath path,
-                               const Rational& terminal, const RealSpace& space, ExactBoxType box)
-        : _run(run), _path(std::move(path)), _terminal(terminal), _space(space), _box(std::move(box)) {}
+                               const Rational& terminal, const HybridObservationSpace& observation, ExactBoxType box)
+        : _run(run), _path(std::move(path)), _terminal(terminal), _observation(observation), _box(std::move(box)) {}
 
     SignalHandle certify() const override {
         if (!hybrid_continuous_witness_seed_feasible(_run, _terminal, _path, _box))
             return {};
-        return hybrid_continuous_path_signal(_run, _path, _space);
+        return hybrid_continuous_path_signal(_run, _path, _observation);
     }
 
     std::vector<Handle> refine() const override {
@@ -1325,9 +1392,9 @@ class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterf
                 const auto children = _box.split();
                 std::vector<Handle> result;
                 if (!same(children.first, _box) && !children.first.is_empty())
-                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _space, children.first));
+                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, children.first));
                 if (!same(children.second, _box) && !children.second.is_empty())
-                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _space, children.second));
+                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, children.second));
                 return result;
             }
         }
@@ -1339,15 +1406,15 @@ class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterf
 class HybridContinuousSTLFamily final : public ContinuousTimeSignalFamilyInterface {
     const HybridContinuousEvolutionRun& _run;
     Rational _terminal;
-    RealSpace _space;
+    HybridObservationSpace _observation;
 
   public:
-    HybridContinuousSTLFamily(const HybridContinuousEvolutionRun& run, const Rational& terminal, const RealSpace& space)
-        : _run(run), _terminal(terminal), _space(space) {}
+    HybridContinuousSTLFamily(const HybridContinuousEvolutionRun& run, const Rational& terminal, const HybridObservationSpace& observation)
+        : _run(run), _terminal(terminal), _observation(observation) {}
 
     bool visit_cover(const CoverVisitor& visit) const override {
         return visit_hybrid_continuous_upper_paths(_run, _terminal, [&](const HybridContinuousPath& path) {
-            const auto signal = hybrid_continuous_path_signal(_run, path, _space);
+            const auto signal = hybrid_continuous_path_signal(_run, path, _observation);
             return signal && visit(*signal);
         });
     }
@@ -1356,12 +1423,12 @@ class HybridContinuousSTLFamily final : public ContinuousTimeSignalFamilyInterfa
         visit_hybrid_continuous_lower_paths(_run, _terminal, [&](const HybridContinuousPath& path) {
             const auto id = path.checkpoints.front();
             const auto& seed = _run.history->object(id.trajectory).entries.at(id.entry).work.enclosure;
-            if (seed.state_auxiliary_space() != _space)
+            if (!_observation.accepts(seed.state_auxiliary_space()))
                 return true;
             auto box = seed.continuous_set().reduced_domain();
             if (box.is_empty() || !definitely(box.is_bounded()))
                 return true;
-            return visit(std::make_shared<HybridContinuousSTLWitness>(_run, path, _terminal, _space, std::move(box)));
+            return visit(std::make_shared<HybridContinuousSTLWitness>(_run, path, _terminal, _observation, std::move(box)));
         });
     }
 };
@@ -1385,7 +1452,7 @@ std::unique_ptr<ContinuousTimeSignalFamilyInterface> make_hybrid_continuous_fami
     const Rational first = clock->lower_bound();
     if (time < first || time + formula.horizon() > first + horizon)
         return {};
-    return std::make_unique<HybridContinuousSTLFamily>(*run, first + horizon, seed.state_auxiliary_space());
+    return std::make_unique<HybridContinuousSTLFamily>(*run, first + horizon, hybrid_observation_space(formula, seed.state_auxiliary_space()));
 }
 
 ValidatedKleenean quantify_hybrid_continuous(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,

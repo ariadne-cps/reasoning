@@ -187,8 +187,10 @@ inline ValidatedKleenean E(const STLFormula& f, const DiscreteEvolutionRun& run,
 
 /** @brief Universal path satisfaction on a native discrete hybrid Orbit.
  *  @details The horizon is a relative integer duration and time an absolute
- *  integer index. Observe a common ordered state/auxiliary space across
- *  modes; incompatible paths cannot certify coverage or witnesses.
+ *  integer index. Symbolic formulas observe their named variables across
+ *  modes, irrespective of additional local coordinates or ordering.
+ *  Positional atoms retain the initial ordered space. A path missing a
+ *  required observation cannot certify coverage or witnesses.
  *  Blocked paths and missing native genealogy conservatively prevent
  *  complete coverage. Discrete location and event predicates are not
  *  introduced by this real-valued observation adapter.
@@ -230,10 +232,16 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
     std::vector<Piece> _pieces;
 
     std::vector<LabelledEnclosure> sections(const RationalInterval&) const;
+    STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace&, bool exact_space);
 
   public:
     /** @brief Snapshot the initial, reach and final enclosures with their absolute clocks. */
     explicit STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&);
+    /** @brief Observe selected named variables across heterogeneous charts.
+     *  @details Each chart must contain all requested variables. Evaluate
+     *  scalar observations in local coordinates, retaining numerical constraints.
+     */
+    STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace& observed);
     /** @brief Ordered observed state and auxiliary variables. */
     const RealSpace& space() const override { return _space; }
     /** @brief Common closed physical-time domain. */
@@ -287,7 +295,8 @@ inline ValidatedKleenean E(const STLFormula& f, const ContinuousTimeEvolver<Vali
  *  paths provide the outer cover. Both sides of a jump are conservatively
  *  observed at its physical time; no interpolation across resets is used.
  *  Certified native LOWER paths provide existential witnesses, not outer
- *  coverage. A common ordered state/auxiliary space is required. NONE,
+ *  coverage. Symbolic formulas observe only their named variables in
+ *  each chart; positional atoms require the initial ordered space. NONE,
  *  incompatible or incomplete paths and exhausted budgets cannot prove
  *  a conclusion without other sufficient evidence.
  */
