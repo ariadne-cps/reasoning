@@ -331,18 +331,17 @@ Void ReachabilityAnalyser<SYS>::
     LOGGING_SCOPE_PRINTHOLD("[" << indicator.symbol() << "] "
                                 << indicator.percentage() << "% of cells evolved.");
 
-    // Continuous pavings own a stable Grid and synchronise their internal
-    // mutations. Hybrid pavings additionally have a location map whose
-    // lookup/insertion sequence must be serialised as a single operation.
-    // Orbit evolution remains concurrent in both cases.
-    std::mutex hybrid_adjoin_mutex;
+    // A complete paver operation reads the target before its internally
+    // locked mutations. In particular, SubdivisionPaver reads grid lengths
+    // while BinaryTreePaving can replace its root cell and Grid handle.
+    // Hybrid storage also has an unprotected location lookup/insertion.
+    // Use one lock for both destinations (which may share storage) and
+    // retain incremental covered-region pruning. Orbit evolution stays
+    // outside this critical section and remains concurrent.
+    std::mutex adjoin_mutex;
     auto adjoin_incrementally = [&](const auto& enclosure, StorageType& target) {
-        if constexpr (std::is_same_v<StorageType, HybridAugmentedPaving>) {
-            std::lock_guard<std::mutex> lock(hybrid_adjoin_mutex);
-            adjoin_outer_approximation_to(enclosure, target, accuracy, this->_configuration->paver());
-        } else {
-            adjoin_outer_approximation_to(enclosure, target, accuracy, this->_configuration->paver());
-        }
+        std::lock_guard<std::mutex> lock(adjoin_mutex);
+        adjoin_outer_approximation_to(enclosure, target, accuracy, this->_configuration->paver());
     };
 
     // A single progress line belongs to the analyser scope, not to the
@@ -376,8 +375,8 @@ Void ReachabilityAnalyser<SYS>::
     };
 
     bool ran_parallel = false;
-    // The same bounded cell-level scheduler serves continuous and hybrid
-    // template instantiations. Only hybrid publication needs a map lock.
+    // The same bounded cell-level scheduler serves ordinary and hybrid
+    // template instantiations. All shared publication is serialised.
     {
         ThreadManager& threads = ThreadManager::instance();
         if (threads.concurrency() >= 2u and work.size() >= 2u) {

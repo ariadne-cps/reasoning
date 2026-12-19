@@ -140,6 +140,46 @@ class TestParallelReachability : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, ReasoningDetail::require_caller_rounding_mode(-2));
     }
 
+    Void test_continuous_publication_with_root_expansion() {
+        auto& threading = ThreadManager::instance();
+        RestoreConcurrency restore{threading, threading.concurrency()};
+        if (threading.maximum_concurrency() < 2u)
+            return;
+
+        RealVariable x("x");
+        OrdinaryDifferentialAlgebraicEquation system(List<DottedRealAssignment>{dot(x) = 4});
+        GradedTaylorSeriesIntegrator integrator(StepMaximumError(1e-3_pr));
+        ContinuousTimeEvolver<ValidatedTag> evolver(system, integrator);
+        ExposedAnalyser analyser(evolver);
+        Grid grid(1u);
+        GridCell root(grid, 0u, BinaryWord{});
+        auto fresh = [&] {
+            return make_labelled_augmented_paving(Paving(new BinaryTreePaving(grid)), system);
+        };
+        auto input = fresh();
+        input.value().state_paving().adjoin(root);
+        auto compute = [&](std::size_t concurrency) {
+            threading.set_concurrency(concurrency);
+            auto reach = fresh(), evolved = fresh();
+            // The input is minced into multiple cells. The positive flow
+            // leaves the initial primary cell, forcing destination growth
+            // while multiple lanes publish to the initially empty pavings.
+            analyser._adjoin_upper_reach_evolve(reach, evolved, input, 0.5_x, 2u, evolver);
+            return std::make_pair(std::move(reach), std::move(evolved));
+        };
+        const auto serial = compute(0u);
+        ARIADNE_TESTING_PROVE(not is_empty(serial.first));
+        ARIADNE_TESTING_PROVE(not is_empty(serial.second));
+        // Repeated fresh destinations exercise the growth path under TSan.
+        for (unsigned repeat = 0u; repeat != 3u; ++repeat) {
+            const auto parallel = compute(2u);
+            ARIADNE_TESTING_PROVE(subset(serial.first, parallel.first));
+            ARIADNE_TESTING_PROVE(subset(parallel.first, serial.first));
+            ARIADNE_TESTING_PROVE(subset(serial.second, parallel.second));
+            ARIADNE_TESTING_PROVE(subset(parallel.second, serial.second));
+        }
+    }
+
     Void test_shared_incremental_upper_reach_evolve() {
         auto& threading = ThreadManager::instance();
         RestoreConcurrency restore{threading, threading.concurrency()};
@@ -211,6 +251,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("test_parallel_reachability");
     ARIADNE_TESTING_ADD_TEST(TestParallelReachability, test_failure_precedence_and_complete_join);
     ARIADNE_TESTING_ADD_TEST(TestParallelReachability, test_discrete_three_cells_and_single_cell_fallback);
+    ARIADNE_TESTING_ADD_TEST(TestParallelReachability, test_continuous_publication_with_root_expansion);
     ARIADNE_TESTING_ADD_TEST(
         TestParallelReachability, test_shared_incremental_upper_reach_evolve);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

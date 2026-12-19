@@ -40,15 +40,19 @@ so the set can alias an output. Tasks join before the next time step;
 the caller's floating-point rounding is installed per lane, and exceptions
 propagate after join.
 
-Continuous storage delegates concurrent mutation to the backend's paving
-locks. Hybrid storage additionally owns a location-indexed map whose lazy
-insertion is not protected by the per-location paving locks. A shared mutex
-therefore serialises complete hybrid adjoin operations (including location
-lookup and insertion) while separate cell orbits can still evolve in parallel.
-This is a correctness-first choice; hybrid paving itself is not made globally
-thread-safe by the analyser's private mutex. Each lane uses an evolver clone;
+All destination publication is serialised by one analyser-local mutex
+covering the complete adjoin operation, not just backend node mutation.
+SubdivisionPaver reads the target grid before the backend acquires its
+mutation lock; BinaryTreePaving can concurrently replace its root cell
+and Grid handle when growing the primary extent. Hybrid storage has the
+additional unprotected location lookup/insertion. A common lock also
+covers potentially shared destination storage and preserves incremental
+covered-region pruning. Cell orbit evolution remains parallel; numerical
+paving and publication are serialised. This is a correctness-first choice,
+not a globally thread-safe paving API. Each lane uses an evolver clone;
 its shared internals must not be reconfigured during an analysis.
-Continuous Tree/ROBDD geometry is checked by `test_parallel_reachability`;
+Continuous Tree/ROBDD geometry and repeated primary-cell expansion under
+parallel scheduling are checked by `test_parallel_reachability`;
 hybrid serial/parallel geometry is checked by
 `test_hybrid_reachability`. For whole-analysis continuous timing,
 `benchmark_infinite_time_reachability` already accepts `--concurrency`.
