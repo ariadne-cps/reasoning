@@ -229,3 +229,20 @@ physical model for each pair, cover both proof directions and exhausted
 budgets, and intentionally pair contradictory maps to exercise the error
 path. This is aggregation of independent evidence, not a new numerical
 certificate for a path.
+
+### Correction: combine providers, not truth values
+
+The preceding implementation combined two independently evaluated truth
+values. This duplicated STL's existing proof logic and introduced a
+contradiction diagnostic outside the common-family precondition. Replace
+it with one internal SignalFamilyInterface adapter that forwards only
+visit_cover to the UPPER provider and visit_witness_candidates to the
+LOWER provider. Single-result and paired queries now share the same
+provider construction and validation. Discrete horizon evidence is owned
+by its provider. Each paired query invokes STL once; proof ordering,
+short-circuiting, budgets, negation and three-valued conclusions remain
+entirely in STL. A missing provider gives no evidence, not an empty family.
+The caller still must pair results of the same physical family; metadata
+checks cannot establish model equivalence. Remove the deliberate
+cross-model contradiction test (outside that contract), preserve all
+valid-family regressions, and add independent cover/witness budget tests.

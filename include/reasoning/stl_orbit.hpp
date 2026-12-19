@@ -321,9 +321,10 @@ inline ValidatedKleenean E(const STLFormula& f, const Orbit<HybridEnclosure>& or
  *  allowed. Matching clocks and labels are checked when available, but
  *  these checks cannot establish equivalence of independently evolved
  *  models or initial sets. The caller must pair results of the same target.
- *  Contradictory decisive evidence throws std::logic_error; wrong roles or
- *  incompatible metadata throw std::invalid_argument. The existing cover
- *  and witness limits apply independently to the respective evidence.
+ *  Wrong roles or incompatible metadata throw std::invalid_argument.
+ *  One STL family delegates outer coverage to UPPER and witness search to
+ *  LOWER; the STL monitor owns the proof order and budgets. Pairing
+ *  physically different families violates the provider precondition.
  */
 ///@{
 /** @brief Universal satisfaction using both pieces of evidence. */

@@ -442,7 +442,7 @@ class NativeDiscreteSignalFamily final : public DiscreteTimeSignalFamilyInterfac
     Integer _horizon;
     Integer _first;
     RealSpace _space;
-    const DiscreteHorizonEvidence& _evidence;
+    DiscreteHorizonEvidence _evidence;
 
   public:
     NativeDiscreteSignalFamily(const DiscreteEvolutionRun& run, const Integer& horizon, const Integer& first,
@@ -581,24 +581,30 @@ std::optional<STLDiscreteWitness> find_discrete_stl_witness(
 
 namespace {
 
-ValidatedKleenean quantify_discrete_run(const STLFormula& formula, const DiscreteEvolutionRun& run,
-                                        const Integer& horizon, const Integer& time,
-                                        const STLSignalFamilyMonitorOptions& options, bool universal) {
+std::unique_ptr<DiscreteTimeSignalFamilyInterface> make_discrete_run_family(const STLFormula& formula, const DiscreteEvolutionRun& run,
+    const Integer& horizon, const Integer& time) {
     const auto evidence = discrete_horizon_evidence(run, horizon);
     const auto root = run.history.root();
     if (!root) {
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     }
     const auto& seed = run.history.object(*root).entries.front().work.enclosure;
     const auto first = discrete_clock(seed);
     if (time < first || Rational(time) + formula.horizon() > Rational(first + horizon)) {
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     }
-    const NativeDiscreteSignalFamily family(run, horizon, first, seed.state_auxiliary_space(), evidence);
-    return universal ? all(formula, family, Rational(time), options)
-                     : exists(formula, family, Rational(time), options);
+    return std::make_unique<NativeDiscreteSignalFamily>(run, horizon, first, seed.state_auxiliary_space(), evidence);
 }
 
+ValidatedKleenean quantify_discrete_run(const STLFormula& formula, const DiscreteEvolutionRun& run,
+                                        const Integer& horizon, const Integer& time,
+                                        const STLSignalFamilyMonitorOptions& options, bool universal) {
+    const auto family = make_discrete_run_family(formula, run, horizon, time);
+    if (!family)
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    return universal ? all(formula, *family, Rational(time), options)
+                     : exists(formula, *family, Rational(time), options);
+}
 } // namespace
 
 ValidatedKleenean all(const STLFormula& formula, const DiscreteEvolutionRun& run, const Integer& horizon,
@@ -735,29 +741,35 @@ class HybridDiscreteSTLFamily final : public DiscreteTimeSignalFamilyInterface {
     }
 };
 
-ValidatedKleenean quantify_hybrid_discrete(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
-                                          const Integer& horizon, const Integer& time,
-                                          const STLSignalFamilyMonitorOptions& options, bool universal) {
+std::unique_ptr<DiscreteTimeSignalFamilyInterface> make_hybrid_discrete_family(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+    const Integer& horizon, const Integer& time) {
     if (horizon < Integer(0))
         throw std::invalid_argument("Negative hybrid discrete STL horizon");
     const auto run = orbit.history().get<HybridDiscreteEvolutionRun>();
     if (!run || run->semantics != orbit.semantics() ||
         (run->semantics != Semantics::UPPER && run->semantics != Semantics::LOWER))
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     validate_evolution_history(run->history);
     const auto root = run->history.root();
     if (!root)
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     const auto& initial = run->history.object(*root).entries.front().work;
     const auto first = initial.index;
     const auto terminal = first + horizon;
     if (time < first || Rational(time) + formula.horizon() > Rational(terminal))
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
-    const HybridDiscreteSTLFamily family(*run, terminal, first, initial.enclosure.state_auxiliary_space());
-    return universal ? all(formula, family, Rational(time), options)
-                     : exists(formula, family, Rational(time), options);
+        return {};
+    return std::make_unique<HybridDiscreteSTLFamily>(*run, terminal, first, initial.enclosure.state_auxiliary_space());
 }
 
+ValidatedKleenean quantify_hybrid_discrete(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                                          const Integer& horizon, const Integer& time,
+                                          const STLSignalFamilyMonitorOptions& options, bool universal) {
+    const auto family = make_hybrid_discrete_family(formula, orbit, horizon, time);
+    if (!family)
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    return universal ? all(formula, *family, Rational(time), options)
+                     : exists(formula, *family, Rational(time), options);
+}
 } // namespace
 
 ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
@@ -1206,28 +1218,34 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
     }
 };
 
-ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const NativeContinuousRun& run,
-                                         const Rational& horizon, const Rational& time,
-                                         const STLSignalFamilyMonitorOptions& family_options,
-                                         const STLContinuousMonitorOptions& continuous, bool universal) {
+std::unique_ptr<ContinuousTimeSignalFamilyInterface> make_continuous_run_family(const STLFormula& formula, const NativeContinuousRun& run,
+    const Rational& horizon, const Rational& time) {
     if (!is_finite(horizon) || horizon < Rational(0) || !is_finite(time)) {
         throw std::invalid_argument("Invalid native continuous STL query");
     }
     validate_evolution_history(run.history);
     const auto root = run.history.root();
     if (!root || (run.semantics != Semantics::UPPER && run.semantics != Semantics::LOWER)) {
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     }
     const auto& seed = run.history.object(*root).entries.front().work.second;
     const auto first = singleton_clock(seed);
     if (time < first || time + formula.horizon() > first + horizon) {
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     }
-    const NativeContinuousSignalFamily family(run, horizon, first, seed.state_auxiliary_space());
-    return universal ? all(formula, family, time, family_options, continuous)
-                     : exists(formula, family, time, family_options, continuous);
+    return std::make_unique<NativeContinuousSignalFamily>(run, horizon, first, seed.state_auxiliary_space());
 }
 
+ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const NativeContinuousRun& run,
+                                         const Rational& horizon, const Rational& time,
+                                         const STLSignalFamilyMonitorOptions& family_options,
+                                         const STLContinuousMonitorOptions& continuous, bool universal) {
+    const auto family = make_continuous_run_family(formula, run, horizon, time);
+    if (!family)
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    return universal ? all(formula, *family, time, family_options, continuous)
+                     : exists(formula, *family, time, family_options, continuous);
+}
 } // namespace
 
 namespace {
@@ -1348,32 +1366,38 @@ class HybridContinuousSTLFamily final : public ContinuousTimeSignalFamilyInterfa
     }
 };
 
-ValidatedKleenean quantify_hybrid_continuous(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
-                                            const Rational& horizon, const Rational& time,
-                                            const STLSignalFamilyMonitorOptions& family_options,
-                                            const STLContinuousMonitorOptions& continuous, bool universal) {
+std::unique_ptr<ContinuousTimeSignalFamilyInterface> make_hybrid_continuous_family(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+    const Rational& horizon, const Rational& time) {
     if (!is_finite(horizon) || horizon < Rational(0) || !is_finite(time))
         throw std::invalid_argument("Invalid hybrid continuous STL query");
     const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
     if (!run || !run->history || run->semantics != orbit.semantics() ||
         (run->semantics != Semantics::UPPER && run->semantics != Semantics::LOWER))
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     validate_evolution_history(*run->history);
     const auto root = run->history->root();
     if (!root)
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     const auto& seed = run->initial();
     const auto clock = EvolutionDetail::hybrid_continuous_evidence_clock(seed);
     if (!clock || clock->lower_bound() != clock->upper_bound())
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+        return {};
     const Rational first = clock->lower_bound();
     if (time < first || time + formula.horizon() > first + horizon)
-        return ValidatedKleenean(LogicalValue::INDETERMINATE);
-    const HybridContinuousSTLFamily family(*run, first + horizon, seed.state_auxiliary_space());
-    return universal ? all(formula, family, time, family_options, continuous)
-                     : exists(formula, family, time, family_options, continuous);
+        return {};
+    return std::make_unique<HybridContinuousSTLFamily>(*run, first + horizon, seed.state_auxiliary_space());
 }
 
+ValidatedKleenean quantify_hybrid_continuous(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                                            const Rational& horizon, const Rational& time,
+                                            const STLSignalFamilyMonitorOptions& family_options,
+                                            const STLContinuousMonitorOptions& continuous, bool universal) {
+    const auto family = make_hybrid_continuous_family(formula, orbit, horizon, time);
+    if (!family)
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    return universal ? all(formula, *family, time, family_options, continuous)
+                     : exists(formula, *family, time, family_options, continuous);
+}
 } // namespace
 
 ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
@@ -1422,14 +1446,25 @@ void require_paired_initials(const HybridEnclosure& upper, const HybridEnclosure
         throw std::invalid_argument("STL paired hybrid evidence has incompatible initial metadata");
 }
 
-/** @brief Merge independent sound conclusions; indeterminacy is not a refutation. */
-ValidatedKleenean combine_quantifier_evidence(const ValidatedKleenean& upper, const ValidatedKleenean& lower) {
-    if ((definitely(upper) && !possibly(lower)) || (definitely(lower) && !possibly(upper)))
-        throw std::logic_error("Contradictory UPPER and LOWER STL evidence for the same family");
-    if (definitely(upper) || !possibly(upper))
-        return upper;
-    return lower;
-}
+/** @brief Route the two evidence channels to their providers, without evaluating formulas. */
+template<class Family>
+class PairedSignalFamily final : public Family {
+    const Family* _upper;
+    const Family* _lower;
+
+  public:
+    PairedSignalFamily(const Family* upper, const Family* lower)
+        : _upper(upper), _lower(lower) {}
+
+    bool visit_cover(const typename Family::CoverVisitor& visit) const override {
+        return _upper && _upper->visit_cover(visit);
+    }
+
+    void visit_witness_candidates(const typename Family::WitnessVisitor& visit) const override {
+        if (_lower)
+            _lower->visit_witness_candidates(visit);
+    }
+};
 
 } // namespace
 
@@ -1439,9 +1474,10 @@ ValidatedKleenean all(const STLFormula& formula, const DiscreteEvolutionRun& upp
     require_paired_semantics(upper.semantics, lower.semantics);
     if (upper.history.root() && lower.history.root())
         require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = all(formula, upper, horizon, time, family);
-    const auto inner = all(formula, lower, horizon, time, family);
-    return combine_quantifier_evidence(outer, inner);
+    const auto outer = make_discrete_run_family(formula, upper, horizon, time);
+    const auto inner = make_discrete_run_family(formula, lower, horizon, time);
+    const PairedSignalFamily<DiscreteTimeSignalFamilyInterface> combined(outer.get(), inner.get());
+    return all(formula, combined, Rational(time), family);
 }
 
 ValidatedKleenean exists(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
@@ -1450,9 +1486,10 @@ ValidatedKleenean exists(const STLFormula& formula, const DiscreteEvolutionRun& 
     require_paired_semantics(upper.semantics, lower.semantics);
     if (upper.history.root() && lower.history.root())
         require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = exists(formula, upper, horizon, time, family);
-    const auto inner = exists(formula, lower, horizon, time, family);
-    return combine_quantifier_evidence(outer, inner);
+    const auto outer = make_discrete_run_family(formula, upper, horizon, time);
+    const auto inner = make_discrete_run_family(formula, lower, horizon, time);
+    const PairedSignalFamily<DiscreteTimeSignalFamilyInterface> combined(outer.get(), inner.get());
+    return exists(formula, combined, Rational(time), family);
 }
 
 ValidatedKleenean all(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
@@ -1461,9 +1498,10 @@ ValidatedKleenean all(const STLFormula& formula, const ContinuousTimeEvolver<Val
     require_paired_semantics(upper.semantics, lower.semantics);
     if (upper.history.root() && lower.history.root())
         require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = all(formula, upper, horizon, time, family, continuous);
-    const auto inner = all(formula, lower, horizon, time, family, continuous);
-    return combine_quantifier_evidence(outer, inner);
+    const auto outer = make_continuous_run_family(formula, upper, horizon, time);
+    const auto inner = make_continuous_run_family(formula, lower, horizon, time);
+    const PairedSignalFamily<ContinuousTimeSignalFamilyInterface> combined(outer.get(), inner.get());
+    return all(formula, combined, time, family, continuous);
 }
 
 ValidatedKleenean exists(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
@@ -1472,9 +1510,10 @@ ValidatedKleenean exists(const STLFormula& formula, const ContinuousTimeEvolver<
     require_paired_semantics(upper.semantics, lower.semantics);
     if (upper.history.root() && lower.history.root())
         require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = exists(formula, upper, horizon, time, family, continuous);
-    const auto inner = exists(formula, lower, horizon, time, family, continuous);
-    return combine_quantifier_evidence(outer, inner);
+    const auto outer = make_continuous_run_family(formula, upper, horizon, time);
+    const auto inner = make_continuous_run_family(formula, lower, horizon, time);
+    const PairedSignalFamily<ContinuousTimeSignalFamilyInterface> combined(outer.get(), inner.get());
+    return exists(formula, combined, time, family, continuous);
 }
 
 ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
@@ -1485,9 +1524,10 @@ ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& u
         lower.time_domain_type() != TimeDomainType::DISCRETE)
         throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
     require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = all(formula, upper, horizon, time, family);
-    const auto inner = all(formula, lower, horizon, time, family);
-    return combine_quantifier_evidence(outer, inner);
+    const auto outer = make_hybrid_discrete_family(formula, upper, horizon, time);
+    const auto inner = make_hybrid_discrete_family(formula, lower, horizon, time);
+    const PairedSignalFamily<DiscreteTimeSignalFamilyInterface> combined(outer.get(), inner.get());
+    return all(formula, combined, Rational(time), family);
 }
 
 ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
@@ -1498,9 +1538,10 @@ ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>
         lower.time_domain_type() != TimeDomainType::DISCRETE)
         throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
     require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = exists(formula, upper, horizon, time, family);
-    const auto inner = exists(formula, lower, horizon, time, family);
-    return combine_quantifier_evidence(outer, inner);
+    const auto outer = make_hybrid_discrete_family(formula, upper, horizon, time);
+    const auto inner = make_hybrid_discrete_family(formula, lower, horizon, time);
+    const PairedSignalFamily<DiscreteTimeSignalFamilyInterface> combined(outer.get(), inner.get());
+    return exists(formula, combined, Rational(time), family);
 }
 
 ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
@@ -1511,9 +1552,10 @@ ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& u
         lower.time_domain_type() != TimeDomainType::CONTINUOUS)
         throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
     require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = all(formula, upper, horizon, time, family, continuous);
-    const auto inner = all(formula, lower, horizon, time, family, continuous);
-    return combine_quantifier_evidence(outer, inner);
+    const auto outer = make_hybrid_continuous_family(formula, upper, horizon, time);
+    const auto inner = make_hybrid_continuous_family(formula, lower, horizon, time);
+    const PairedSignalFamily<ContinuousTimeSignalFamilyInterface> combined(outer.get(), inner.get());
+    return all(formula, combined, time, family, continuous);
 }
 
 ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
@@ -1524,9 +1566,10 @@ ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>
         lower.time_domain_type() != TimeDomainType::CONTINUOUS)
         throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
     require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = exists(formula, upper, horizon, time, family, continuous);
-    const auto inner = exists(formula, lower, horizon, time, family, continuous);
-    return combine_quantifier_evidence(outer, inner);
+    const auto outer = make_hybrid_continuous_family(formula, upper, horizon, time);
+    const auto inner = make_hybrid_continuous_family(formula, lower, horizon, time);
+    const PairedSignalFamily<ContinuousTimeSignalFamilyInterface> combined(outer.get(), inner.get());
+    return exists(formula, combined, time, family, continuous);
 }
 
 

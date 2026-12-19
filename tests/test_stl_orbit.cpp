@@ -351,15 +351,10 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, lower, Integer(3), start)));
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(eventually, lower, upper, horizon, start));
 
-        // Deliberately violate the common-family precondition: same
-        // source and clock, different maps with contradictory conclusions.
-        DiscreteTimeEvolver<ValidatedTag> negative_map(DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = -2}));
-        DiscreteTimeEvolver<ValidatedTag> positive_map(DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = 2}));
-        const auto point = negative_map.enclosure(ExactBoxType({{0, 0}}));
-        const auto negative_upper = negative_map.evolution_history(point, Integer(1), Semantics::UPPER);
-        const auto positive_lower = positive_map.evolution_history(point, Integer(1), Semantics::LOWER);
-        const auto positive_next = F(positive, {1, 1});
-        ARIADNE_TESTING_EXPECT_THROWS(std::logic_error, (void)E(positive_next, negative_upper, positive_lower, Integer(1), start));
+        // Cover exhaustion does not prevent the independent LOWER search.
+        ARIADNE_TESTING_PROVE(definitely(E(positive, upper, lower, horizon, start, {0u, 256u, 8u})));
+        // A complete refuting cover needs no witness budget.
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, lower, horizon, start, {2u, 0u, 0u})));
 
         // Two predecessor paths share the recombined suffix. The source
         // checkpoint at tick one must retain its individual sign.
