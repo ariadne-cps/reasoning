@@ -583,7 +583,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const HybridDiscreteTimeTerminationCriterion discrete_end(zero_step, step);
         const auto du = stepping.orbit(source, discrete_end, Semantics::UPPER);
         const auto dl = stepping.orbit(source, discrete_end, Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(!du.final().empty());
+        ARIADNE_TESTING_REQUIRE(du.final().size() > 0u);
         ARIADNE_TESTING_PROVE(du.initial().state_auxiliary_space() != (*du.final().begin()).state_auxiliary_space());
         const auto at_step = F(named, {1, 1});
         ARIADNE_TESTING_PROVE(definitely(A(at_step, du, dl, step, zero_step)));
@@ -605,7 +605,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const HybridTime continuous_end(0.25_x, 3);
         const auto cu = flowing.orbit(initial, continuous_end, Semantics::UPPER);
         const auto cl = flowing.orbit(initial, continuous_end, Semantics::LOWER);
-        ARIADNE_TESTING_REQUIRE(!cu.final().empty());
+        ARIADNE_TESTING_REQUIRE(cu.final().size() > 0u);
         ARIADNE_TESTING_PROVE(cu.initial().state_auxiliary_space() != (*cu.final().begin()).state_auxiliary_space());
         const auto at_end = F(named, {duration, duration});
         ARIADNE_TESTING_PROVE(definitely(A(at_end, cu, cl, duration, zero_time)));
