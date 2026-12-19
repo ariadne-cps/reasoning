@@ -246,3 +246,22 @@ The caller still must pair results of the same physical family; metadata
 checks cannot establish model equivalence. Remove the deliberate
 cross-model contradiction test (outside that contract), preserve all
 valid-family regressions, and add independent cover/witness budget tests.
+
+## Python native-orbit quantification
+
+The Python bindings use the formatted STL dependency and matching shared
+holders for the two Reasoning signal adapters. The A/E and all/exists
+functions accept either an individual validated Orbit or an UPPER/LOWER
+pair, the relative horizon, the absolute query time and the existing STL
+options. Python dispatches on the Orbit time domain: integer arguments
+for discrete clocks, exact rational or integer arguments for physical
+time. For ordinary orbits the binding retrieves the retained native run;
+no new Evolution binding or reconstructed history is required. Hybrid
+orbits use the existing native Orbit overloads. Missing native history
+cannot certify a result; paired roles and domains must match. The paired
+C++ common-physical-family precondition is unchanged. No logical proof
+algorithm is added to Python or Reasoning. The discrete provenance search
+also exposes its options and witness seed/terminal identifiers (tree node
+and entry index) and common parameter box, returning None on failure.
+A composed-module integration test covers the four paradigms, both proof
+directions, paired evidence, exhausted budgets and the discrete witness.

@@ -180,6 +180,58 @@ def test_stl_validated_continuous_orbit():
     assert direct.upper().raw().get_d() == adapted.upper().raw().get_d()
 
 
+def test_quantified_stl_orbits():
+    x = a.RealVariable("x")
+    box = a.FloatDPExactBox([(a.FloatDP(1, a.dp), a.FloatDP(1, a.dp))])
+    location = a.DiscreteLocation(1)
+    space = a.RealSpace([x])
+    mapping = a.DifferenceAlgebraicEquation([a.next(x) << x])
+    flow = a.OrdinaryDifferentialAlgebraicEquation([a.dot(x) << 0])
+    discrete = a.DiscreteTimeEvolver[a.ValidatedTag](mapping)
+    continuous = a.ContinuousTimeEvolver[a.ValidatedTag](flow, a.TaylorPicardIntegrator(1e-6))
+    continuous.configuration().set_maximum_step_size(0.125)
+    discrete_system = a.DiscreteTimeHybridAutomaton()
+    discrete_system.new_mode(location, mapping)
+    hybrid_discrete = a.HybridDiscreteTimeEvolver[a.ValidatedTag](discrete_system)
+    hybrid_continuous_system = a.ContinuousTimeHybridAutomaton()
+    hybrid_continuous_system.new_mode(location, [a.dot(x) << 0])
+    hybrid_continuous = a.HybridContinuousTimeEvolver[a.ValidatedTag](hybrid_continuous_system)
+    hybrid_continuous.configuration().set_maximum_step_size(0.125)
+
+    seed = discrete.enclosure(box)
+    hybrid_seed = a.HybridEnclosure(location, seed)
+    hybrid_box = a.HybridExactBox(location, space, box)
+    duration = a.Rational(1, 4)
+    discrete_end = a.HybridDiscreteTimeTerminationCriterion(a.Integer(0), a.Integer(1))
+    continuous_end = a.HybridTerminationCriterion(a.HybridTime(a.Real(duration), a.Integer(2)))
+    cases = (
+        (lambda semantics: discrete.orbit(seed, a.Integer(1), semantics), 1),
+        (lambda semantics: continuous.orbit(continuous.enclosure(box), a.Real(duration), semantics), duration),
+        (lambda semantics: hybrid_discrete.orbit(hybrid_seed, discrete_end, semantics), 1),
+        (lambda semantics: hybrid_continuous.orbit(hybrid_box, continuous_end, semantics), duration),
+    )
+    for evolve, horizon in cases:
+        upper, lower = evolve(a.Semantics.UPPER), evolve(a.Semantics.LOWER)
+        safe = a.G(a.predicate(a.RealExpression(x) > a.Real(0)), (0, horizon))
+        assert a.definitely(a.A(safe, upper, horizon, 0))
+        assert a.definitely(a.E(safe, lower, horizon, 0))
+        assert a.definitely(a.all(safe, upper, lower, horizon, 0))
+        assert a.definitely(a.exists(safe, upper, lower, horizon, 0))
+        assert not a.possibly(a.E(~safe, upper, lower, horizon, 0))
+        assert not a.possibly(a.A(~safe, upper, lower, horizon, 0))
+        options = a.STLSignalFamilyMonitorOptions(0, 0, 0)
+        unresolved = a.E(safe, upper, lower, horizon, 0, options)
+        assert not a.definitely(unresolved) and a.possibly(unresolved)
+
+    lower = discrete.orbit(seed, a.Integer(1), a.Semantics.LOWER)
+    witness = a.find_discrete_stl_witness(a.truth(), lower, 1, 0)
+    assert witness is not None
+    assert len(witness.seed) == 2 and len(witness.terminal) == 2
+    assert witness.terminal_parameters.dimension() == 1
+    assert a.find_discrete_stl_witness(a.truth(), lower, 1, 0,
+                                      a.STLDiscreteWitnessSearchOptions(0, 0)) is None
+
+
 if __name__ == "__main__":
     test_reasoning_bindings()
     test_generic_labelled_paving_values()
@@ -187,3 +239,4 @@ if __name__ == "__main__":
     test_stl_approximate_orbit()
     test_stl_validated_discrete_orbit()
     test_stl_validated_continuous_orbit()
+    test_quantified_stl_orbits()

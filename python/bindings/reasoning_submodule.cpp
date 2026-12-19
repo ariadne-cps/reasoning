@@ -26,6 +26,8 @@
  *  @brief Expose reachability analysers and paving orbits to Python.
  */
 
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 
@@ -311,9 +313,130 @@ bool stl_orbit_has_interval(const pybind11::object& time) {
     return pybind11::isinstance<pybind11::tuple>(time) || pybind11::isinstance<pybind11::list>(time);
 }
 
+/** @brief Python discrete query indices are exact integers, not physical durations. */
+Integer stl_orbit_step(const pybind11::object& value) {
+    namespace py = pybind11;
+    if (py::isinstance<py::bool_>(value))
+        throw py::type_error("STL discrete horizon and time must be integers");
+    if (py::isinstance<py::int_>(value))
+        return Integer(py::str(value).cast<std::string>());
+    if (py::isinstance<Integer>(value))
+        return value.cast<Integer>();
+    throw py::type_error("STL discrete horizon and time must be integers");
+}
+
+/** @brief Dispatch native orbit evidence to the corresponding existing monitor. */
+template<class EnclosureType>
+ValidatedKleenean quantify_stl_orbit(const STLFormula& formula, const Orbit<EnclosureType>& orbit,
+                                     const Orbit<EnclosureType>* lower, const pybind11::object& horizon,
+                                     const pybind11::object& time, const STLSignalFamilyMonitorOptions& options,
+                                     const STLContinuousMonitorOptions& continuous, bool universal) {
+    const auto domain = orbit.time_domain_type();
+    if (lower && (orbit.semantics() != Semantics::UPPER || lower->semantics() != Semantics::LOWER ||
+                  domain != lower->time_domain_type()))
+        throw std::invalid_argument("STL paired orbits require UPPER and LOWER with the same time domain");
+
+    if constexpr (std::is_same_v<EnclosureType, LabelledEnclosure>) {
+        if (domain == TimeDomainType::DISCRETE) {
+            const auto h = stl_orbit_step(horizon), t = stl_orbit_step(time);
+            const auto run = orbit.history().template get<DiscreteEvolutionRun>();
+            if (!run || run->semantics != orbit.semantics())
+                return ValidatedKleenean(LogicalValue::INDETERMINATE);
+            if (!lower)
+                return universal ? all(formula, *run, h, t, options) : exists(formula, *run, h, t, options);
+            const auto inner = lower->history().template get<DiscreteEvolutionRun>();
+            if (!inner || inner->semantics != lower->semantics())
+                return ValidatedKleenean(LogicalValue::INDETERMINATE);
+            return universal ? all(formula, *run, *inner, h, t, options) : exists(formula, *run, *inner, h, t, options);
+        }
+        if (domain == TimeDomainType::CONTINUOUS) {
+            using Run = ContinuousTimeEvolver<ValidatedTag>::EvolutionRun;
+            const auto h = stl_orbit_time(horizon), t = stl_orbit_time(time);
+            const auto run = orbit.history().template get<Run>();
+            if (!run || run->semantics != orbit.semantics())
+                return ValidatedKleenean(LogicalValue::INDETERMINATE);
+            if (!lower)
+                return universal ? all(formula, *run, h, t, options, continuous) : exists(formula, *run, h, t, options, continuous);
+            const auto inner = lower->history().template get<Run>();
+            if (!inner || inner->semantics != lower->semantics())
+                return ValidatedKleenean(LogicalValue::INDETERMINATE);
+            return universal ? all(formula, *run, *inner, h, t, options, continuous) : exists(formula, *run, *inner, h, t, options, continuous);
+        }
+    } else {
+        static_assert(std::is_same_v<EnclosureType, HybridEnclosure>);
+        if (domain == TimeDomainType::DISCRETE) {
+            const auto h = stl_orbit_step(horizon), t = stl_orbit_step(time);
+            if (!lower)
+                return universal ? all(formula, orbit, h, t, options) : exists(formula, orbit, h, t, options);
+            return universal ? all(formula, orbit, *lower, h, t, options) : exists(formula, orbit, *lower, h, t, options);
+        }
+        if (domain == TimeDomainType::CONTINUOUS) {
+            const auto h = stl_orbit_time(horizon), t = stl_orbit_time(time);
+            if (!lower)
+                return universal ? all(formula, orbit, h, t, options, continuous) : exists(formula, orbit, h, t, options, continuous);
+            return universal ? all(formula, orbit, *lower, h, t, options, continuous) : exists(formula, orbit, *lower, h, t, options, continuous);
+        }
+    }
+    return ValidatedKleenean(LogicalValue::INDETERMINATE);
+}
+
+template<class EnclosureType>
+void export_stl_quantifiers(pybind11::module& module) {
+    namespace py = pybind11;
+    using OrbitType = Orbit<EnclosureType>;
+    for (const auto* name: {"all", "A", "exists", "E"}) {
+        const bool universal = std::string(name) == "all" || std::string(name) == "A";
+        module.def(name, [universal](const STLFormula& formula, const OrbitType& orbit,
+                                      const py::object& horizon, const py::object& time,
+                                      const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) {
+            return quantify_stl_orbit<EnclosureType>(formula, orbit, nullptr, horizon, time, options, continuous, universal);
+        }, py::arg("formula"), py::arg("orbit"), py::arg("horizon"), py::arg("time"),
+           py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
+        module.def(name, [universal](const STLFormula& formula, const OrbitType& upper, const OrbitType& lower,
+                                      const py::object& horizon, const py::object& time,
+                                      const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) {
+            return quantify_stl_orbit(formula, upper, &lower, horizon, time, options, continuous, universal);
+        }, py::arg("formula"), py::arg("upper"), py::arg("lower"), py::arg("horizon"), py::arg("time"),
+           py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
+    }
+}
+
+void export_discrete_stl_witness(pybind11::module& module) {
+    namespace py = pybind11;
+    py::class_<STLDiscreteWitnessSearchOptions>(module, "STLDiscreteWitnessSearchOptions")
+        .def(py::init([](SizeType depth, SizeType boxes) { return STLDiscreteWitnessSearchOptions{depth, boxes}; }),
+             py::arg("maximum_depth") = 8u, py::arg("maximum_boxes") = 256u)
+        .def_readwrite("maximum_depth", &STLDiscreteWitnessSearchOptions::maximum_depth)
+        .def_readwrite("maximum_boxes", &STLDiscreteWitnessSearchOptions::maximum_boxes);
+    py::class_<STLDiscreteWitness>(module, "STLDiscreteWitness")
+        .def_property_readonly("seed", [](const STLDiscreteWitness& witness) {
+            return py::make_tuple(witness.candidate.seed.trajectory, witness.candidate.seed.entry);
+        })
+        .def_property_readonly("terminal", [](const STLDiscreteWitness& witness) {
+            return py::make_tuple(witness.candidate.terminal.trajectory, witness.candidate.terminal.entry);
+        })
+        .def_property_readonly("terminal_parameters", [](const STLDiscreteWitness& witness) {
+            return witness.terminal_parameters;
+        });
+    module.def("find_discrete_stl_witness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit,
+                                                const py::object& horizon, const py::object& time,
+                                                const STLDiscreteWitnessSearchOptions& options) -> py::object {
+        const auto h = stl_orbit_step(horizon), t = stl_orbit_step(time);
+        const auto run = orbit.history().get<DiscreteEvolutionRun>();
+        if (orbit.time_domain_type() != TimeDomainType::DISCRETE || orbit.semantics() != Semantics::LOWER ||
+            !run || run->semantics != orbit.semantics())
+            return py::none();
+        const auto witness = find_discrete_stl_witness(formula, *run, h, t, options);
+        if (!witness)
+            return py::none();
+        return py::cast(*witness);
+    }, py::arg("formula"), py::arg("orbit"), py::arg("horizon"), py::arg("time"),
+       py::arg("options") = STLDiscreteWitnessSearchOptions());
+}
+
 void export_stl_orbit(pybind11::module& module) {
     namespace py = pybind11;
-    py::class_<STLContinuousOrbitSignal, ContinuousTimeSignalInterface<ValidatedTag>>(module, "STLContinuousOrbitSignal");
+    py::class_<STLContinuousOrbitSignal, ContinuousTimeSignalInterface<ValidatedTag>, std::shared_ptr<STLContinuousOrbitSignal>>(module, "STLContinuousOrbitSignal");
     module.def("make_continuous_stl_signal", [](const Orbit<LabelledEnclosure>& orbit) {
         return make_continuous_stl_signal(orbit);
     }, py::arg("orbit"));
@@ -341,7 +464,7 @@ void export_stl_orbit(pybind11::module& module) {
         }
         return robustness(formula, orbit, stl_orbit_time(time), semantics, options);
     }, py::arg("formula"), py::arg("orbit"), py::arg("time"), py::arg("semantics"), py::arg("options") = STLContinuousMonitorOptions());
-    py::class_<STLDiscreteOrbitSignal, DiscreteTimeSignalInterface<ValidatedTag>>(module, "STLDiscreteOrbitSignal");
+    py::class_<STLDiscreteOrbitSignal, DiscreteTimeSignalInterface<ValidatedTag>, std::shared_ptr<STLDiscreteOrbitSignal>>(module, "STLDiscreteOrbitSignal");
     module.def("make_discrete_stl_signal", &make_discrete_stl_signal, py::arg("orbit"));
     module.def("make_sampled_stl_signal", [](STLApproximateOrbit& orbit, SizeType trajectory) {
         return make_sampled_stl_signal(orbit, trajectory);
@@ -369,6 +492,9 @@ void export_stl_orbit(pybind11::module& module) {
 
 void reasoning_submodule(pybind11::module& module) {
     export_stl_orbit(module);
+    export_stl_quantifiers<LabelledEnclosure>(module);
+    export_stl_quantifiers<HybridEnclosure>(module);
+    export_discrete_stl_witness(module);
     export_labelled_paving_values(module);
     export_hybrid_augmented_paving_value(module);
     export_augmented_paving(module);
