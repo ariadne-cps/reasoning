@@ -207,3 +207,25 @@ zero duration and the independently certified no-jump and optional-reset
 continuations of a bounded-input inclusion. Tighter flow evidence,
 heterogeneous observation spaces and combined UPPER/LOWER results remain
 separate work.
+
+## Paired UPPER and LOWER evidence
+
+All four native path adapters now have paired A/E and all/exists overloads.
+The two supplied results retain their producer semantics and are explicitly
+paired as evidence about the same physical target family. A complete UPPER
+cover can prove A true or E false; a certified LOWER witness can prove A
+false or E true. Each query delegates to the existing single-result monitor
+on each input. A definite result dominates indeterminate evidence, while
+opposite definite results are inconsistent and raise logic_error. No
+intersection of enclosures or logical AND/OR of truth values is used.
+
+The API expects UPPER first and LOWER second; inconsistent roles and
+observable initial metadata are rejected. A caller must use the same
+physical model, initial family and intended termination; equal initial
+clocks and spaces alone do not prove this. Independent numerical settings
+(e.g. subdivision and proof budgets) are allowed. There is no additional
+semantics selector and no change to Evolution or STL. Tests use the same
+physical model for each pair, cover both proof directions and exhausted
+budgets, and intentionally pair contradictory maps to exercise the error
+path. This is aggregation of independent evidence, not a new numerical
+certificate for a path.

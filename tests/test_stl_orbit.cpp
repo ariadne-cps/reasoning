@@ -343,6 +343,23 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(A(eventually, lower, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(E(!eventually, lower, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(E(positive, lower, horizon, start, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(positive, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, upper, lower, horizon, start, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, lower, Integer(3), start)));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(eventually, lower, upper, horizon, start));
+
+        // Deliberately violate the common-family precondition: same
+        // source and clock, different maps with contradictory conclusions.
+        DiscreteTimeEvolver<ValidatedTag> negative_map(DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = -2}));
+        DiscreteTimeEvolver<ValidatedTag> positive_map(DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = 2}));
+        const auto point = negative_map.enclosure(ExactBoxType({{0, 0}}));
+        const auto negative_upper = negative_map.evolution_history(point, Integer(1), Semantics::UPPER);
+        const auto positive_lower = positive_map.evolution_history(point, Integer(1), Semantics::LOWER);
+        const auto positive_next = F(positive, {1, 1});
+        ARIADNE_TESTING_EXPECT_THROWS(std::logic_error, (void)E(positive_next, negative_upper, positive_lower, Integer(1), start));
 
         // Two predecessor paths share the recombined suffix. The source
         // checkpoint at tick one must retain its individual sign.
@@ -424,6 +441,11 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(E(small && large, lower, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(A(alternatives, lower, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(E(large, lower, horizon, start, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(large, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(small, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(large, upper, lower, horizon, start, {0u, 0u, 0u})));
 
         evolver.configuration().set_initial_subdivision_depth(1u);
         const auto split = evolver.orbit(initial, termination, Semantics::UPPER);
@@ -480,6 +502,11 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(E(!alternatives, lower, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(E(positive, lower, horizon, start, {0u, 0u, 0u})));
         ARIADNE_TESTING_PROVE(unknown(E(truth(), lower, Rational(1, 2), start)));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, split, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!positive, split, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, split, lower, horizon, start, {0u, 0u, 0u})));
 
         ContinuousTimeHybridAutomaton reset;
         reset.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
@@ -585,6 +612,11 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto positive = G(predicate(RealExpression(x) > Real(-0.125_x)), {0, horizon});
         ARIADNE_TESTING_PROVE(definitely(E(positive, lower, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(E(safe, lower, Rational(1, 2), start)));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, unsplit, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!safe, unsplit, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, unsplit, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!positive, unsplit, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, unsplit, lower, horizon, start, {0u, 0u, 0u})));
 
         const auto zero = evolver.evolution_history(initial, Real(0), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(definitely(A(alternatives, zero, start, start)));

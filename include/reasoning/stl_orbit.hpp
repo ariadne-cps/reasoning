@@ -313,6 +313,101 @@ inline ValidatedKleenean E(const STLFormula& f, const Orbit<HybridEnclosure>& or
     return exists(f, orbit, horizon, time, family, continuous);
 }
 
+/** @name Paired UPPER/LOWER evidence for the same physical family
+ *  @details The first result must have UPPER semantics and cover the
+ *  intended family; the second must have LOWER semantics and its witnesses
+ *  must belong to that same family (same model, source and termination).
+ *  Different numerical configurations and incomplete individual proofs are
+ *  allowed. Matching clocks and labels are checked when available, but
+ *  these checks cannot establish equivalence of independently evolved
+ *  models or initial sets. The caller must pair results of the same target.
+ *  Contradictory decisive evidence throws std::logic_error; wrong roles or
+ *  incompatible metadata throw std::invalid_argument. The existing cover
+ *  and witness limits apply independently to the respective evidence.
+ */
+///@{
+/** @brief Universal satisfaction using both pieces of evidence. */
+ValidatedKleenean all(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family = {});
+/** @brief Alias for paired universal satisfaction. */
+inline ValidatedKleenean A(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family = {}) {
+    return all(formula, upper, lower, horizon, time, family);
+}
+/** @brief Existential satisfaction using both pieces of evidence. */
+ValidatedKleenean exists(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family = {});
+/** @brief Alias for paired existential satisfaction. */
+inline ValidatedKleenean E(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family = {}) {
+    return exists(formula, upper, lower, horizon, time, family);
+}
+/** @brief Universal satisfaction using both pieces of evidence. */
+ValidatedKleenean all(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
+/** @brief Alias for paired universal satisfaction. */
+inline ValidatedKleenean A(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return all(formula, upper, lower, horizon, time, family, continuous);
+}
+/** @brief Existential satisfaction using both pieces of evidence. */
+ValidatedKleenean exists(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
+/** @brief Alias for paired existential satisfaction. */
+inline ValidatedKleenean E(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return exists(formula, upper, lower, horizon, time, family, continuous);
+}
+/** @brief Universal satisfaction using both pieces of evidence. */
+ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family = {});
+/** @brief Alias for paired universal satisfaction. */
+inline ValidatedKleenean A(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family = {}) {
+    return all(formula, upper, lower, horizon, time, family);
+}
+/** @brief Existential satisfaction using both pieces of evidence. */
+ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family = {});
+/** @brief Alias for paired existential satisfaction. */
+inline ValidatedKleenean E(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family = {}) {
+    return exists(formula, upper, lower, horizon, time, family);
+}
+/** @brief Universal satisfaction using both pieces of evidence. */
+ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
+/** @brief Alias for paired universal satisfaction. */
+inline ValidatedKleenean A(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return all(formula, upper, lower, horizon, time, family, continuous);
+}
+/** @brief Existential satisfaction using both pieces of evidence. */
+ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
+/** @brief Alias for paired existential satisfaction. */
+inline ValidatedKleenean E(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return exists(formula, upper, lower, horizon, time, family, continuous);
+}
+///@}
+
 /** @brief Monitor at an instant using the declared time domain; options affect continuous monitoring only. */
 ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLContinuousMonitorOptions&);
 /** @brief Enclose continuous satisfaction uniformly over a start-time interval. */

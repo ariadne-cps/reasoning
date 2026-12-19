@@ -1402,6 +1402,136 @@ ValidatedKleenean exists(const STLFormula& formula, const NativeContinuousRun& r
 
 namespace {
 
+/** @brief Check the roles, without introducing any second producer semantics. */
+void require_paired_semantics(Semantics upper, Semantics lower) {
+    if (upper != Semantics::UPPER || lower != Semantics::LOWER)
+        throw std::invalid_argument("STL paired evidence requires UPPER followed by LOWER");
+}
+
+void require_paired_initials(const LabelledEnclosure& upper, const LabelledEnclosure& lower) {
+    if (upper.state_auxiliary_space() != lower.state_auxiliary_space() ||
+        singleton_clock(upper) != singleton_clock(lower))
+        throw std::invalid_argument("STL paired evidence has incompatible initial clocks or spaces");
+}
+
+void require_paired_initials(const HybridEnclosure& upper, const HybridEnclosure& lower) {
+    const auto a = EvolutionDetail::hybrid_continuous_evidence_clock(upper);
+    const auto b = EvolutionDetail::hybrid_continuous_evidence_clock(lower);
+    if (upper.location() != lower.location() || upper.state_auxiliary_space() != lower.state_auxiliary_space() ||
+        !a || !b || a->lower_bound() != b->lower_bound() || a->upper_bound() != b->upper_bound())
+        throw std::invalid_argument("STL paired hybrid evidence has incompatible initial metadata");
+}
+
+/** @brief Merge independent sound conclusions; indeterminacy is not a refutation. */
+ValidatedKleenean combine_quantifier_evidence(const ValidatedKleenean& upper, const ValidatedKleenean& lower) {
+    if ((definitely(upper) && !possibly(lower)) || (definitely(lower) && !possibly(upper)))
+        throw std::logic_error("Contradictory UPPER and LOWER STL evidence for the same family");
+    if (definitely(upper) || !possibly(upper))
+        return upper;
+    return lower;
+}
+
+} // namespace
+
+ValidatedKleenean all(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family) {
+    require_paired_semantics(upper.semantics, lower.semantics);
+    if (upper.history.root() && lower.history.root())
+        require_paired_initials(upper.initial(), lower.initial());
+    const auto outer = all(formula, upper, horizon, time, family);
+    const auto inner = all(formula, lower, horizon, time, family);
+    return combine_quantifier_evidence(outer, inner);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family) {
+    require_paired_semantics(upper.semantics, lower.semantics);
+    if (upper.history.root() && lower.history.root())
+        require_paired_initials(upper.initial(), lower.initial());
+    const auto outer = exists(formula, upper, horizon, time, family);
+    const auto inner = exists(formula, lower, horizon, time, family);
+    return combine_quantifier_evidence(outer, inner);
+}
+
+ValidatedKleenean all(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    require_paired_semantics(upper.semantics, lower.semantics);
+    if (upper.history.root() && lower.history.root())
+        require_paired_initials(upper.initial(), lower.initial());
+    const auto outer = all(formula, upper, horizon, time, family, continuous);
+    const auto inner = all(formula, lower, horizon, time, family, continuous);
+    return combine_quantifier_evidence(outer, inner);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    require_paired_semantics(upper.semantics, lower.semantics);
+    if (upper.history.root() && lower.history.root())
+        require_paired_initials(upper.initial(), lower.initial());
+    const auto outer = exists(formula, upper, horizon, time, family, continuous);
+    const auto inner = exists(formula, lower, horizon, time, family, continuous);
+    return combine_quantifier_evidence(outer, inner);
+}
+
+ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family) {
+    require_paired_semantics(upper.semantics(), lower.semantics());
+    if (upper.time_domain_type() != TimeDomainType::DISCRETE ||
+        lower.time_domain_type() != TimeDomainType::DISCRETE)
+        throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
+    require_paired_initials(upper.initial(), lower.initial());
+    const auto outer = all(formula, upper, horizon, time, family);
+    const auto inner = all(formula, lower, horizon, time, family);
+    return combine_quantifier_evidence(outer, inner);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Integer& horizon, const Integer& time,
+                         const STLSignalFamilyMonitorOptions& family) {
+    require_paired_semantics(upper.semantics(), lower.semantics());
+    if (upper.time_domain_type() != TimeDomainType::DISCRETE ||
+        lower.time_domain_type() != TimeDomainType::DISCRETE)
+        throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
+    require_paired_initials(upper.initial(), lower.initial());
+    const auto outer = exists(formula, upper, horizon, time, family);
+    const auto inner = exists(formula, lower, horizon, time, family);
+    return combine_quantifier_evidence(outer, inner);
+}
+
+ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    require_paired_semantics(upper.semantics(), lower.semantics());
+    if (upper.time_domain_type() != TimeDomainType::CONTINUOUS ||
+        lower.time_domain_type() != TimeDomainType::CONTINUOUS)
+        throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
+    require_paired_initials(upper.initial(), lower.initial());
+    const auto outer = all(formula, upper, horizon, time, family, continuous);
+    const auto inner = all(formula, lower, horizon, time, family, continuous);
+    return combine_quantifier_evidence(outer, inner);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    require_paired_semantics(upper.semantics(), lower.semantics());
+    if (upper.time_domain_type() != TimeDomainType::CONTINUOUS ||
+        lower.time_domain_type() != TimeDomainType::CONTINUOUS)
+        throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
+    require_paired_initials(upper.initial(), lower.initial());
+    const auto outer = exists(formula, upper, horizon, time, family, continuous);
+    const auto inner = exists(formula, lower, horizon, time, family, continuous);
+    return combine_quantifier_evidence(outer, inner);
+}
+
+
+namespace {
+
 // Only state formulae can be evaluated on one witness without stitching
 // together independently certified enclosures at different times.
 bool is_state_formula(const STLFormula& formula) {
