@@ -28,7 +28,6 @@
 
 #include <stdexcept>
 
-#include "ariadne-testing.hpp"
 #include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
 #include "evolution/discrete_time_inclusion_evolver.hpp"
@@ -46,6 +45,8 @@
 #include "system/odae.hpp"
 #include "system/odai.hpp"
 
+#include "ariadne-testing.hpp"
+
 using namespace Ariadne;
 
 class Fixture : public Ariadne::Testing::ContextFixture {
@@ -57,7 +58,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const RealSpace space({y, x});
         const auto point = [&space](int value) {
             return LabelledPoint<FloatDPApproximation>(space,
-                FloatDPApproximationPoint(Vector<FloatDPApproximation>{FloatDPApproximation(7, dp), FloatDPApproximation(value, dp)}));
+                                                       FloatDPApproximationPoint(Vector<FloatDPApproximation>{FloatDPApproximation(7, dp), FloatDPApproximation(value, dp)}));
         };
         STLApproximateOrbit orbit(List<LabelledPoint<FloatDPApproximation>>{point(1), point(-1)});
         orbit.insert(FloatDP(0.5_x, dp), point(2), 0);
@@ -106,7 +107,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const RealSpace space({x});
         const auto point = [&space](int value) {
             return LabelledPoint<FloatDPApproximation>(space,
-                FloatDPApproximationPoint(Vector<FloatDPApproximation>{FloatDPApproximation(value, dp)}));
+                                                       FloatDPApproximationPoint(Vector<FloatDPApproximation>{FloatDPApproximation(value, dp)}));
         };
         STLApproximateOrbit discrete(List<LabelledPoint<FloatDPApproximation>>{point(1)}, TimeDomainType::DISCRETE);
         STLApproximateOrbit continuous(List<LabelledPoint<FloatDPApproximation>>{point(1)}, TimeDomainType::CONTINUOUS);
@@ -152,7 +153,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         DiscreteTimeEvolver<ValidatedTag> evolver(equation);
         // Partition the original source once, not the reached enclosures.
         evolver.configuration().set_initial_subdivision_depth(1u);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1, 1}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1, 1}
+        }));
         const auto orbit = evolver.orbit(initial, Integer(2), Semantics::UPPER);
         ARIADNE_TESTING_EXPECT_EQUAL(orbit.final().size(), 2u);
         const auto signal = make_discrete_stl_signal(orbit);
@@ -176,7 +179,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!possibly(satisfies(between_steps, orbit, Rational(0), options)));
         ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, Rational(0), options), margin);
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-            (void)satisfies(safe, orbit, RationalInterval(Rational(0), Rational(0))));
+                                      (void)satisfies(safe, orbit, RationalInterval(Rational(0), Rational(0))));
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)make_continuous_stl_signal(orbit));
         const auto uncertain = F(predicate(RealExpression(x) >= 2), {2, 2});
         const auto evidence = satisfies(uncertain, orbit, 0);
@@ -230,7 +233,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = x + 1});
         DiscreteTimeEvolver<ValidatedTag> evolver(equation);
-        const auto initial = evolver.enclosure(ExactBoxType({{0, 0}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {0, 0}
+        }));
         const auto upper = evolver.orbit(initial, Integer(2), Semantics::UPPER);
         const auto lower = evolver.orbit(initial, Integer(2), Semantics::LOWER);
         Orbit<LabelledEnclosure> manual(upper.initial(), TimeDomainType::DISCRETE, Semantics::NONE);
@@ -279,7 +284,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = -x});
         DiscreteTimeEvolver<ValidatedTag> evolver(equation);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         const auto run = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
         const auto positive = predicate(RealExpression(x) > 0);
         const auto negative = predicate(RealExpression(x) < 0);
@@ -293,7 +300,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(!alternating, run, Integer(2), Integer(0), {8u, 0u}));
         const auto identity = EffectiveVectorMultivariateFunction::identity(1u);
         const auto ranges = discrete_witness_ranges(run, Integer(2), witness->candidate,
-                                                     witness->terminal_parameters, identity[0u]);
+                                                    witness->terminal_parameters, identity[0u]);
         ARIADNE_TESTING_REQUIRE(ranges.has_value() && ranges->size() == 3u);
         ARIADNE_TESTING_PROVE(ranges->at(0u).lower_bound().raw() > 0);
         ARIADNE_TESTING_PROVE(ranges->at(1u).upper_bound().raw() < 0);
@@ -306,7 +313,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto upper = evolver.evolution_history(initial, Integer(2), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, upper, Integer(2), Integer(0)));
         // A terminal singleton is checked even when it cannot be split.
-        const auto point = evolver.enclosure(ExactBoxType({{0.5_x, 0.5_x}}));
+        const auto point = evolver.enclosure(ExactBoxType({
+            {0.5_x, 0.5_x}
+        }));
         const auto point_run = evolver.evolution_history(point, Integer(0), Semantics::LOWER);
         ARIADNE_TESTING_PROVE(find_discrete_stl_witness(positive, point_run, Integer(0), Integer(0), {0u, 1u}).has_value());
         validate_evolution_history(run.history);
@@ -316,7 +325,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const RealVariable x("x");
         const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = -x});
         DiscreteTimeEvolver<ValidatedTag> evolver(equation);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         const auto nonnegative = predicate(RealExpression(x) >= 0);
         const auto positive = predicate(RealExpression(x) > 0);
         const auto eventually = F(nonnegative, {0, 1});
@@ -369,16 +380,16 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         // Scheduling an arbitrary callback as UPPER does not make its
         // numerical result validated: the producer reports NONE.
         const auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
-            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
-                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
-            });
+                                                           [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                                                               return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+                                                           });
         ARIADNE_TESTING_PROVE(opaque.semantics == Semantics::NONE);
         ARIADNE_TESTING_PROVE(unknown(A(truth(), opaque, start, start)));
         ARIADNE_TESTING_PROVE(unknown(E(falsity(), opaque, start, start)));
         const auto opaque_lower = run_discrete_evolution_history(initial, Semantics::LOWER,
-            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
-                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
-            });
+                                                                 [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                                                                     return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+                                                                 });
         ARIADNE_TESTING_PROVE(opaque_lower.semantics == Semantics::NONE);
         ARIADNE_TESTING_PROVE(unknown(E(truth(), opaque_lower, start, start)));
         ARIADNE_TESTING_PROVE(unknown(A(falsity(), opaque_lower, start, start)));
@@ -391,7 +402,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
             List<RealAssignment>{let(a) = x + u},
             RealVariablesBox({-1 <= u <= 1}));
         DiscreteTimeInclusionEvolver evolver(inclusion);
-        const auto initial = evolver.enclosure(ExactBoxType({{0, 0}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {0, 0}
+        }));
         const auto run = evolver.evolution_history(initial, Integer(1), Semantics::LOWER);
         const auto positive_input = predicate(RealExpression(a) > 0);
         const auto positive_state = predicate(RealExpression(x) > 0);
@@ -412,7 +425,11 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         system.new_permissive_transition(mode, event, target, {next(x) = x + 3}, x >= -1, x <= 2);
         HybridDiscreteTimeEvolver<ValidatedTag> evolver(system);
         const EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
-        const HybridEnclosure initial(HybridExactBox(mode, RealSpace({x}), ExactBoxType({{0.0_x, 1.0_x}})), config);
+        const HybridEnclosure initial(HybridExactBox(mode, RealSpace({
+                                                               x
+        }),
+                                                     ExactBoxType({{0.0_x, 1.0_x}})),
+                                      config);
         const Integer start(0), horizon(1);
         const HybridDiscreteTimeTerminationCriterion termination(start, horizon);
         const auto unknown = [](const ValidatedKleenean& result) {
@@ -537,7 +554,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const DiscreteEvent event("optional");
         ContinuousTimeHybridAutomaton system;
         system.new_mode(mode, OrdinaryDifferentialAlgebraicInclusion(
-            {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+                                  {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
         system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
         system.new_transition(mode, event, target, {next(x) = x + 2},
                               x >= Real(0.015625_x), EventKind::PERMISSIVE);
@@ -546,7 +563,10 @@ class Fixture : public Ariadne::Testing::ContextFixture {
                                ConstantApproximation(), ConstantApproximation());
         evolver.configuration().set_maximum_step_size(0.03125);
         evolver.configuration().set_enable_reconditioning(false);
-        const HybridExactBox initial(mode, RealSpace({x}), ExactBoxType({{0, 0}}));
+        const HybridExactBox initial(mode, RealSpace({
+                                               x
+        }),
+                                     ExactBoxType({{0, 0}}));
         const Rational start(0), horizon(1, 16);
         const auto lower = evolver.orbit(initial, HybridTime(0.0625_x, 2), Semantics::LOWER);
         const auto flowed = F(predicate(RealExpression(x) < Real(1)), {horizon, horizon});
@@ -569,12 +589,15 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto positional = predicate(EffectiveScalarMultivariateFunction::coordinate(1u, 0u), STLComparison::Greater);
         const auto named = predicate(RealExpression(x) > Real(2));
         const auto missing = predicate(RealExpression(b) > Real(2));
-        const HybridExactBox initial(mode, RealSpace({x}), ExactBoxType({{0, 0}}));
+        const HybridExactBox initial(mode, RealSpace({
+                                               x
+        }),
+                                     ExactBoxType({{0, 0}}));
 
         DiscreteTimeHybridAutomaton discrete;
         discrete.new_mode(mode, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x}));
         discrete.new_mode(target, DifferenceAlgebraicEquation(
-            List<PrimedRealAssignment>{next(x) = x}, List<RealAssignment>{let(b) = 2 * x}));
+                                      List<PrimedRealAssignment>{next(x) = x}, List<RealAssignment>{let(b) = 2 * x}));
         discrete.new_urgent_transition(mode, event, target, {next(x) = x + 3}, x >= -1);
         HybridDiscreteTimeEvolver<ValidatedTag> stepping(discrete);
         const EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
@@ -596,7 +619,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ContinuousTimeHybridAutomaton continuous;
         continuous.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
         continuous.new_mode(target, OrdinaryDifferentialAlgebraicEquation(
-            List<DottedRealAssignment>{dot(x) = 0}, List<RealAssignment>{let(b) = 2 * x}));
+                                        List<DottedRealAssignment>{dot(x) = 0}, List<RealAssignment>{let(b) = 2 * x}));
         continuous.new_transition(mode, event, target, {next(x) = x + 3}, x >= -1, EventKind::URGENT);
         HybridContinuousTimeEvolver<ValidatedTag> flowing(continuous);
         flowing.set_integrator(GradedTaylorSeriesIntegrator(1e-3));
@@ -624,7 +647,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         auto& config = evolver.configuration();
         config.set_maximum_step_size(0.125);
         config.set_enable_reconditioning(false);
-        const auto initial = evolver.enclosure(ExactBoxType({{-1.0_x, 1.0_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1.0_x, 1.0_x}
+        }));
         const Rational horizon(1, 4), start(0);
         const auto unknown = [](const ValidatedKleenean& result) {
             return !definitely(result) && possibly(result);
@@ -695,7 +720,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
         evolver.configuration().set_maximum_step_size(0.25);
         evolver.configuration().set_enable_reconditioning(false);
-        const auto initial = evolver.enclosure(ExactBoxType({{0, 0.125_x}}));
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {0, 0.125_x}
+        }));
         const auto orbit = evolver.orbit(initial, Real(0.5_x), Semantics::UPPER);
         const auto signal = make_continuous_stl_signal(orbit);
         ARIADNE_TESTING_PROVE(signal.domain().lower_bound() == 0);
@@ -755,7 +782,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_SAME(robustness(safe, orbit, Rational(0), STLSmoothSemantics(2)),
                                     robustness(safe, signal, Rational(0), STLSmoothSemantics(2)));
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
-            (void)satisfies(safe, Orbit<LabelledEnclosure>(orbit.initial()), Rational(0)));
+                                      (void)satisfies(safe, Orbit<LabelledEnclosure>(orbit.initial()), Rational(0)));
         ARIADNE_TESTING_PROVE(definitely(satisfies(goal, orbit, Rational(0), options)));
         const auto margin = robustness(safe, orbit, Rational(0), options);
         ARIADNE_TESTING_PROVE(margin.lower_raw() <= 1);

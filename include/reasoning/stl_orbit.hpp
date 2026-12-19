@@ -35,8 +35,8 @@
 
 #include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/discrete_trajectory_evidence.hpp"
-#include "evolution/orbit.hpp"
 #include "evolution/hybrid_orbit.hpp"
+#include "evolution/orbit.hpp"
 #include "stl/monitor.hpp"
 
 namespace Ariadne {
@@ -338,12 +338,12 @@ inline ValidatedKleenean E(const STLFormula& f, const Orbit<HybridEnclosure>& or
 ///@{
 /** @brief Universal satisfaction using both pieces of evidence. */
 ValidatedKleenean all(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
-                         const Integer& horizon, const Integer& time,
-                         const STLSignalFamilyMonitorOptions& family = {});
+                      const Integer& horizon, const Integer& time,
+                      const STLSignalFamilyMonitorOptions& family = {});
 /** @brief Alias for paired universal satisfaction. */
 inline ValidatedKleenean A(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
-                         const Integer& horizon, const Integer& time,
-                         const STLSignalFamilyMonitorOptions& family = {}) {
+                           const Integer& horizon, const Integer& time,
+                           const STLSignalFamilyMonitorOptions& family = {}) {
     return all(formula, upper, lower, horizon, time, family);
 }
 /** @brief Existential satisfaction using both pieces of evidence. */
@@ -352,18 +352,18 @@ ValidatedKleenean exists(const STLFormula& formula, const DiscreteEvolutionRun& 
                          const STLSignalFamilyMonitorOptions& family = {});
 /** @brief Alias for paired existential satisfaction. */
 inline ValidatedKleenean E(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
-                         const Integer& horizon, const Integer& time,
-                         const STLSignalFamilyMonitorOptions& family = {}) {
+                           const Integer& horizon, const Integer& time,
+                           const STLSignalFamilyMonitorOptions& family = {}) {
     return exists(formula, upper, lower, horizon, time, family);
 }
 /** @brief Universal satisfaction using both pieces of evidence. */
 ValidatedKleenean all(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
-                         const Rational& horizon, const Rational& time,
-                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
+                      const Rational& horizon, const Rational& time,
+                      const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
 /** @brief Alias for paired universal satisfaction. */
 inline ValidatedKleenean A(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
-                         const Rational& horizon, const Rational& time,
-                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+                           const Rational& horizon, const Rational& time,
+                           const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
     return all(formula, upper, lower, horizon, time, family, continuous);
 }
 /** @brief Existential satisfaction using both pieces of evidence. */
@@ -372,18 +372,18 @@ ValidatedKleenean exists(const STLFormula& formula, const ContinuousTimeEvolver<
                          const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
 /** @brief Alias for paired existential satisfaction. */
 inline ValidatedKleenean E(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
-                         const Rational& horizon, const Rational& time,
-                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+                           const Rational& horizon, const Rational& time,
+                           const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
     return exists(formula, upper, lower, horizon, time, family, continuous);
 }
 /** @brief Universal satisfaction using both pieces of evidence. */
 ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                         const Integer& horizon, const Integer& time,
-                         const STLSignalFamilyMonitorOptions& family = {});
+                      const Integer& horizon, const Integer& time,
+                      const STLSignalFamilyMonitorOptions& family = {});
 /** @brief Alias for paired universal satisfaction. */
 inline ValidatedKleenean A(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                         const Integer& horizon, const Integer& time,
-                         const STLSignalFamilyMonitorOptions& family = {}) {
+                           const Integer& horizon, const Integer& time,
+                           const STLSignalFamilyMonitorOptions& family = {}) {
     return all(formula, upper, lower, horizon, time, family);
 }
 /** @brief Existential satisfaction using both pieces of evidence. */
@@ -392,18 +392,18 @@ ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>
                          const STLSignalFamilyMonitorOptions& family = {});
 /** @brief Alias for paired existential satisfaction. */
 inline ValidatedKleenean E(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                         const Integer& horizon, const Integer& time,
-                         const STLSignalFamilyMonitorOptions& family = {}) {
+                           const Integer& horizon, const Integer& time,
+                           const STLSignalFamilyMonitorOptions& family = {}) {
     return exists(formula, upper, lower, horizon, time, family);
 }
 /** @brief Universal satisfaction using both pieces of evidence. */
 ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                         const Rational& horizon, const Rational& time,
-                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
+                      const Rational& horizon, const Rational& time,
+                      const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
 /** @brief Alias for paired universal satisfaction. */
 inline ValidatedKleenean A(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                         const Rational& horizon, const Rational& time,
-                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+                           const Rational& horizon, const Rational& time,
+                           const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
     return all(formula, upper, lower, horizon, time, family, continuous);
 }
 /** @brief Existential satisfaction using both pieces of evidence. */
@@ -412,8 +412,8 @@ ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>
                          const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
 /** @brief Alias for paired existential satisfaction. */
 inline ValidatedKleenean E(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                         const Rational& horizon, const Rational& time,
-                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+                           const Rational& horizon, const Rational& time,
+                           const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
     return exists(formula, upper, lower, horizon, time, family, continuous);
 }
 ///@}

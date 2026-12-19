@@ -67,7 +67,9 @@ int main() {
     TaylorPicardIntegrator picard(StepMaximumError(1e-6_pr));
     ContinuousTimeEvolver<ValidatedTag> flow_evolver(flow, picard);
     flow_evolver.configuration().set_maximum_step_size(0.25);
-    const auto seed = flow_evolver.enclosure(ExactBoxType({{0, 0.125_x}}));
+    const auto seed = flow_evolver.enclosure(ExactBoxType({
+        {0, 0.125_x}
+    }));
     const auto orbit = flow_evolver.orbit(seed, Real(0.5_x), Semantics::UPPER);
     const auto property = G(predicate(RealExpression(x) > -1), {0, Rational(1, 2)});
     std::cout << "Bounded STL satisfaction: " << satisfies(property, orbit, Rational(0)) << '\n'
