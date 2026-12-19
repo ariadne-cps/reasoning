@@ -166,3 +166,23 @@ not restrict already computed reset or progression images. No additional
 semantics or producer contract is required. Tests cover competing resets
 and progressions, initial admission, cover/witness budgets, stopped
 paths and missing native genealogy.
+
+## Continuous hybrid UPPER Orbit quantifiers
+
+The physical-time overloads accept Rational horizon and query time on
+an Orbit retaining its HybridContinuousEvolutionRun. Evolution streams
+native horizon paths, including recombination provenance. Reasoning
+converts each path's checkpoints, local reach contributions and chosen
+final to labelled enclosure observations, reusing the existing continuous
+clock-section oracle. At a jump both pre- and post-reset observations are
+retained conservatively at the same physical time. No interpolation across
+resets or existential inference from an outer chart is used. Contributions
+shared by multiple outgoing branches can widen the path oracle, never
+narrow it. Incompatible state/auxiliary spaces or incomplete observations
+prevent a complete cover. The same STL cover budget applies to paths.
+
+This increment implements UPPER only. Native LOWER crossing evidence can
+lack the preceding flow tube, so a separate Evolution change is required
+before certifying continuous hybrid witnesses. Tests exercise split versus
+unsplit coverage, the cover budget, an urgent reset at the initial clock,
+physical-time horizon queries, premature stops and zero duration.

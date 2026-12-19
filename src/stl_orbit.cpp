@@ -29,6 +29,7 @@
 #include "reasoning/stl_orbit.hpp"
 #include "evolution/continuous_trajectory_evidence.hpp"
 #include "evolution/hybrid_discrete_trajectory_evidence.hpp"
+#include "evolution/hybrid_continuous_trajectory_evidence.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -1228,6 +1229,108 @@ ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const Nativ
 }
 
 } // namespace
+
+namespace {
+
+LabelledEnclosure hybrid_continuous_observation(const HybridEnclosure& enclosure) {
+    return LabelledEnclosure(enclosure.continuous_set(), enclosure.state_space(), enclosure.auxiliary_space());
+}
+
+/** @brief Present complete native continuous hybrid outer paths to STL. */
+class HybridContinuousSTLFamily final : public ContinuousTimeSignalFamilyInterface {
+    const HybridContinuousEvolutionRun& _run;
+    Rational _terminal;
+    RealSpace _space;
+
+  public:
+    HybridContinuousSTLFamily(const HybridContinuousEvolutionRun& run, const Rational& terminal, const RealSpace& space)
+        : _run(run), _terminal(terminal), _space(space) {}
+
+    bool visit_cover(const CoverVisitor& visit) const override {
+        return visit_hybrid_continuous_upper_paths(_run, _terminal, [&](const HybridContinuousPath& path) {
+            const auto& history = *_run.history;
+            const auto entry_at = [&](EvolutionCheckpointId id) -> const HybridEvolutionEntry& {
+                return history.object(id.trajectory).entries.at(id.entry);
+            };
+            const auto& seed = entry_at(path.checkpoints.front()).work.enclosure;
+            if (seed.state_auxiliary_space() != _space)
+                return false;
+            Orbit<LabelledEnclosure> observations(hybrid_continuous_observation(seed), TimeDomainType::CONTINUOUS, Semantics::NONE);
+            const auto add = [&](const HybridEnclosure& enclosure) {
+                if (enclosure.state_auxiliary_space() != _space)
+                    return false;
+                observations.adjoin_reach(hybrid_continuous_observation(enclosure));
+                return true;
+            };
+            for (const auto id: path.checkpoints) {
+                const auto& entry = entry_at(id);
+                // Retain both sides of a reset and the original source
+                // of a recombination. These are outer observations at
+                // their own physical clocks, never interpolated samples.
+                if (!add(entry.work.enclosure))
+                    return false;
+                if (entry.result) {
+                    for (const auto& contribution: entry.result->contributions) {
+                        if (contribution.kind == EvolutionSetKind::REACH && !add(contribution.enclosure))
+                            return false;
+                    }
+                }
+            }
+            const auto& final = entry_at(path.checkpoints.back()).result->contributions.at(path.final_ordinal).enclosure;
+            if (final.state_auxiliary_space() != _space)
+                return false;
+            observations.adjoin_final(hybrid_continuous_observation(final));
+            std::optional<STLContinuousOrbitSignal> signal;
+            try {
+                signal.emplace(observations);
+            } catch (const std::invalid_argument&) {
+                // Incompatible clocks, missing time coverage or empty
+                // observations do not constitute a complete outer cover.
+                return false;
+            }
+            return visit(*signal);
+        });
+    }
+};
+
+ValidatedKleenean quantify_hybrid_continuous(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                                            const Rational& horizon, const Rational& time,
+                                            const STLSignalFamilyMonitorOptions& family_options,
+                                            const STLContinuousMonitorOptions& continuous, bool universal) {
+    if (!is_finite(horizon) || horizon < Rational(0) || !is_finite(time))
+        throw std::invalid_argument("Invalid hybrid continuous STL query");
+    const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
+    if (!run || !run->history || run->semantics != orbit.semantics() || run->semantics != Semantics::UPPER)
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    validate_evolution_history(*run->history);
+    const auto root = run->history->root();
+    if (!root)
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    const auto& seed = run->initial();
+    const auto clock = EvolutionDetail::hybrid_continuous_evidence_clock(seed);
+    if (!clock || clock->lower_bound() != clock->upper_bound())
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    const Rational first = clock->lower_bound();
+    if (time < first || time + formula.horizon() > first + horizon)
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    const HybridContinuousSTLFamily family(*run, first + horizon, seed.state_auxiliary_space());
+    return universal ? all(formula, family, time, family_options, continuous)
+                     : exists(formula, family, time, family_options, continuous);
+}
+
+} // namespace
+
+ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                      const Rational& horizon, const Rational& time,
+                      const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    return quantify_hybrid_continuous(formula, orbit, horizon, time, family, continuous, true);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    return quantify_hybrid_continuous(formula, orbit, horizon, time, family, continuous, false);
+}
 
 ValidatedKleenean all(const STLFormula& formula, const NativeContinuousRun& run,
                       const Rational& horizon, const Rational& time,

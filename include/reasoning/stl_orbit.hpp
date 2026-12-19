@@ -281,6 +281,36 @@ inline ValidatedKleenean E(const STLFormula& f, const ContinuousTimeEvolver<Vali
     return exists(f, run, horizon, time, family, continuous);
 }
 
+/** @brief Universal satisfaction on a native continuous hybrid Orbit.
+ *  @details The horizon is a relative physical duration and time an absolute
+ *  rational clock. The producer's UPPER semantics and complete native
+ *  paths provide the outer cover. Both sides of a jump are conservatively
+ *  observed at its physical time; no interpolation across resets is used.
+ *  A common ordered state/auxiliary space is required. LOWER, NONE,
+ *  incompatible or incomplete paths and exhausted budgets yield indeterminacy.
+ */
+ValidatedKleenean all(const STLFormula&, const Orbit<HybridEnclosure>&,
+                      const Rational& horizon, const Rational& time,
+                      const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
+/** @brief Existential dual for native continuous hybrid UPPER paths. */
+ValidatedKleenean exists(const STLFormula&, const Orbit<HybridEnclosure>&,
+                         const Rational& horizon, const Rational& time,
+                         const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
+/** @brief Universal continuous hybrid path quantifier. */
+inline ValidatedKleenean A(const STLFormula& f, const Orbit<HybridEnclosure>& orbit,
+                           const Rational& horizon, const Rational& time,
+                           const STLSignalFamilyMonitorOptions& family = {},
+                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return all(f, orbit, horizon, time, family, continuous);
+}
+/** @brief Existential continuous hybrid path quantifier. */
+inline ValidatedKleenean E(const STLFormula& f, const Orbit<HybridEnclosure>& orbit,
+                           const Rational& horizon, const Rational& time,
+                           const STLSignalFamilyMonitorOptions& family = {},
+                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return exists(f, orbit, horizon, time, family, continuous);
+}
+
 /** @brief Monitor at an instant using the declared time domain; options affect continuous monitoring only. */
 ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLContinuousMonitorOptions&);
 /** @brief Enclose continuous satisfaction uniformly over a start-time interval. */
