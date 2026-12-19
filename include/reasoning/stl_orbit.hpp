@@ -130,10 +130,11 @@ FloatDPBounds robustness(const STLFormula&, const Orbit<LabelledEnclosure>&, con
 /** @brief Work bounds for monitor-side search of a common discrete parameter box.
  *  @details The box budget is shared across all admitted LOWER candidates.
  *  Depth zero permits checking the unrefined terminal domains.
+ *  Defaults inherit STL's unrestricted witness-search budgets.
  */
 struct STLDiscreteWitnessSearchOptions {
-    SizeType maximum_depth = 8u;
-    SizeType maximum_boxes = 256u;
+    SizeType maximum_depth = STLSignalFamilyMonitorOptions{}.maximum_refinement_depth;
+    SizeType maximum_boxes = STLSignalFamilyMonitorOptions{}.maximum_witness_candidates;
 };
 
 /** @brief A feasible common parameter box certifying a formula on one LOWER trajectory family.

@@ -322,6 +322,10 @@ class Fixture : public Ariadne::Testing::ContextFixture {
     }
 
     void test_quantified_discrete_run() {
+        const STLDiscreteWitnessSearchOptions witness_defaults;
+        const STLSignalFamilyMonitorOptions family_defaults;
+        ARIADNE_TESTING_PROVE(witness_defaults.maximum_depth == family_defaults.maximum_refinement_depth);
+        ARIADNE_TESTING_PROVE(witness_defaults.maximum_boxes == family_defaults.maximum_witness_candidates);
         const RealVariable x("x");
         const DifferenceAlgebraicEquation equation(List<PrimedRealAssignment>{next(x) = -x});
         DiscreteTimeEvolver<ValidatedTag> evolver(equation);

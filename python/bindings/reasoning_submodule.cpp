@@ -395,7 +395,8 @@ void export_discrete_stl_witness(pybind11::module& module) {
     namespace py = pybind11;
     py::class_<STLDiscreteWitnessSearchOptions>(module, "STLDiscreteWitnessSearchOptions")
         .def(py::init([](SizeType depth, SizeType boxes) { return STLDiscreteWitnessSearchOptions{depth, boxes}; }),
-             py::arg("maximum_depth") = 8u, py::arg("maximum_boxes") = 256u)
+             py::arg("maximum_depth") = STLDiscreteWitnessSearchOptions{}.maximum_depth,
+             py::arg("maximum_boxes") = STLDiscreteWitnessSearchOptions{}.maximum_boxes)
         .def_readwrite("maximum_depth", &STLDiscreteWitnessSearchOptions::maximum_depth)
         .def_readwrite("maximum_boxes", &STLDiscreteWitnessSearchOptions::maximum_boxes);
     py::class_<STLDiscreteWitness>(module, "STLDiscreteWitness")

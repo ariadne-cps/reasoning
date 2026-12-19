@@ -290,3 +290,13 @@ no named observation requirements. Tests exercise additional target-mode
 auxiliary variables on urgent resets in both hybrid paradigms, both
 quantifiers, missing names and positional atoms. Existing paired and
 single-result Python entry points automatically use the same adapters.
+
+## Default witness-search budgets
+
+Reasoning's discrete provenance-search options inherit the witness count
+and refinement depth from STLSignalFamilyMonitorOptions. The Python
+constructor uses the same C++ defaults. No separate arbitrary cap is
+introduced by the adapter. Explicit finite bounds still limit the search;
+without them, unresolved refinements can be expensive or fail to terminate
+in practice. STL's continuous evaluation budget is likewise unrestricted
+by default; the numerical time partition remains unchanged.

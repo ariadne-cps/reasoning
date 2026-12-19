@@ -226,6 +226,11 @@ def test_quantified_stl_orbits():
         unresolved = a.E(safe, upper, lower, horizon, 0, options)
         assert not a.definitely(unresolved) and a.possibly(unresolved)
 
+    witness_defaults = a.STLDiscreteWitnessSearchOptions()
+    family_defaults = a.STLSignalFamilyMonitorOptions()
+    assert witness_defaults.maximum_depth == family_defaults.maximum_refinement_depth
+    assert witness_defaults.maximum_boxes == family_defaults.maximum_witness_candidates
+
     lower = discrete.orbit(seed, a.Integer(1), a.Semantics.LOWER)
     witness = a.find_discrete_stl_witness(a.truth(), lower, 1, 0)
     assert witness is not None
