@@ -32,9 +32,13 @@
 #include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/discrete_time_evolver.hpp"
 #include "evolution/discrete_time_inclusion_evolver.hpp"
+#include "evolution/hybrid_discrete_time_evolver.hpp"
+#include "evolution/hybrid_set.hpp"
+#include "function/taylor_function.hpp"
 #include "integration/integrator.hpp"
 #include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
+#include "system/discrete_time_hybrid_automaton.hpp"
 
 using namespace Ariadne;
 
@@ -380,6 +384,60 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(inconsistent, run, Integer(1), Integer(0)));
     }
 
+    void test_quantified_hybrid_discrete_orbit() {
+        const RealVariable x("x");
+        const DiscreteLocation mode(1), target(2);
+        const DiscreteEvent event("choice");
+        DiscreteTimeHybridAutomaton system;
+        system.new_mode(mode, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x + 1}));
+        system.new_mode(target, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x}));
+        system.new_permissive_transition(mode, event, target, {next(x) = x + 3}, x >= -1, x <= 2);
+        HybridDiscreteTimeEvolver<ValidatedTag> evolver(system);
+        const EnclosureConfiguration config(TaylorFunctionFactory(ThresholdSweeper<FloatDP>(dp, 1e-8)));
+        const HybridEnclosure initial(HybridExactBox(mode, RealSpace({x}), ExactBoxType({{0.0_x, 1.0_x}})), config);
+        const Integer start(0), horizon(1);
+        const HybridDiscreteTimeTerminationCriterion termination(start, horizon);
+        const auto unknown = [](const ValidatedKleenean& result) {
+            return !definitely(result) && possibly(result);
+        };
+        const auto small = F(predicate(RealExpression(x) < Real(2.5_x)), {1, 1});
+        const auto large = F(predicate(RealExpression(x) > Real(2.5_x)), {1, 1});
+        const auto alternatives = small || large;
+        const auto upper = evolver.orbit(initial, termination, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, upper, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(large, upper, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, upper, horizon, start, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, horizon, start, {2u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, upper, Integer(2), start)));
+
+        const auto lower = evolver.orbit(initial, termination, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(small, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(large, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(small, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(small && large, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(large, lower, horizon, start, {0u, 0u, 0u})));
+
+        evolver.configuration().set_initial_subdivision_depth(1u);
+        const auto split = evolver.orbit(initial, termination, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start, {4u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, horizon, start, {3u, 0u, 0u})));
+        const auto zero = evolver.orbit(initial, HybridDiscreteTimeTerminationCriterion(start, start), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), zero, start, start)));
+
+        DiscreteTimeHybridAutomaton blocked;
+        blocked.new_mode(mode, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x}));
+        blocked.new_mode(target, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x}));
+        blocked.new_permissive_transition(mode, event, target, {next(x) = x}, x >= 2, x <= -1);
+        HybridDiscreteTimeEvolver<ValidatedTag> stopped(blocked);
+        const auto incomplete = stopped.orbit(initial, termination, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(unknown(A(truth(), incomplete, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(falsity(), incomplete, horizon, start)));
+        const Orbit<HybridEnclosure> manual(initial);
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), manual, start, start)));
+    }
+
     void test_quantified_continuous_run() {
         const RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
@@ -578,6 +636,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_discrete_stl_witness_search);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_discrete_run);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_discrete_stl_input_witness_search);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_discrete_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_run);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

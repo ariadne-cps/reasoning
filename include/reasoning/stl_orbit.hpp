@@ -36,6 +36,7 @@
 #include "evolution/continuous_time_validated_evolver.hpp"
 #include "evolution/discrete_trajectory_evidence.hpp"
 #include "evolution/orbit.hpp"
+#include "evolution/hybrid_orbit.hpp"
 #include "stl/monitor.hpp"
 
 namespace Ariadne {
@@ -182,6 +183,30 @@ inline ValidatedKleenean A(const STLFormula& f, const DiscreteEvolutionRun& run,
 inline ValidatedKleenean E(const STLFormula& f, const DiscreteEvolutionRun& run, const Integer& horizon,
                            const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
     return exists(f, run, horizon, time, options);
+}
+
+/** @brief Universal path satisfaction on a native discrete hybrid Orbit.
+ *  @details The horizon is a relative integer duration and time an absolute
+ *  integer index. Observe a common ordered state/auxiliary space across
+ *  modes; incompatible paths cannot certify coverage or witnesses.
+ *  Blocked paths and missing native genealogy conservatively prevent
+ *  complete coverage. Discrete location and event predicates are not
+ *  introduced by this real-valued observation adapter.
+ */
+ValidatedKleenean all(const STLFormula&, const Orbit<HybridEnclosure>&, const Integer& horizon,
+                      const Integer& time, const STLSignalFamilyMonitorOptions& = {});
+/** @brief Existential dual for native discrete hybrid paths. */
+ValidatedKleenean exists(const STLFormula&, const Orbit<HybridEnclosure>&, const Integer& horizon,
+                         const Integer& time, const STLSignalFamilyMonitorOptions& = {});
+/** @brief Universal discrete hybrid path quantifier. */
+inline ValidatedKleenean A(const STLFormula& f, const Orbit<HybridEnclosure>& orbit, const Integer& horizon,
+                           const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
+    return all(f, orbit, horizon, time, options);
+}
+/** @brief Existential discrete hybrid path quantifier. */
+inline ValidatedKleenean E(const STLFormula& f, const Orbit<HybridEnclosure>& orbit, const Integer& horizon,
+                           const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
+    return exists(f, orbit, horizon, time, options);
 }
 
 /** @brief A finite continuous-time enclosure oracle backed by a snapshot of a complete ordinary orbit.

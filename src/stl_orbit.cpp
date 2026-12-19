@@ -28,6 +28,7 @@
 
 #include "reasoning/stl_orbit.hpp"
 #include "evolution/continuous_trajectory_evidence.hpp"
+#include "evolution/hybrid_discrete_trajectory_evidence.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -607,6 +608,165 @@ ValidatedKleenean all(const STLFormula& formula, const DiscreteEvolutionRun& run
 ValidatedKleenean exists(const STLFormula& formula, const DiscreteEvolutionRun& run, const Integer& horizon,
                          const Integer& time, const STLSignalFamilyMonitorOptions& options) {
     return quantify_discrete_run(formula, run, horizon, time, options, false);
+}
+
+namespace {
+
+/** @brief A hybrid path observed in one common ordered real space. */
+class HybridDiscretePathSignal final : public DiscreteTimeSignalInterface<ValidatedTag> {
+    const HybridDiscreteEvolutionRun& _run;
+    HybridDiscretePath _path;
+    RealSpace _space;
+    Integer _first;
+
+    const HybridDiscreteEvolutionCheckpoint& work(SizeType i) const {
+        const auto id = _path.at(i);
+        return _run.history.object(id.trajectory).entries.at(id.entry).work;
+    }
+
+  public:
+    HybridDiscretePathSignal(const HybridDiscreteEvolutionRun& run, const HybridDiscretePath& path,
+                             const RealSpace& space, const Integer& first)
+        : _run(run), _path(path), _space(space), _first(first) {}
+
+    const RealSpace& space() const override { return _space; }
+    SizeType size() const override { return _path.size(); }
+    Integer first_step() const override { return _first; }
+
+    ValueType evaluate(const Integer& k) const override {
+        const auto& enclosure = work(index(Rational(k))).enclosure;
+        return stl_compact_set(cast_exact_box(enclosure.continuous_set().state_auxiliary_set().bounding_box()));
+    }
+
+    using SampledSignalInterface<ValidatedTag>::evaluate_range;
+    FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction& f, SizeType i) const override {
+        if (f.argument_size() != _space.dimension())
+            throw std::invalid_argument("STL hybrid observation dimension mismatch");
+        const auto range = work(i).enclosure.range_of(f, EnclosureFunctionArguments::STATE_AUXILIARY);
+        const auto l = range.lower_bound().raw();
+        const auto u = range.upper_bound().raw();
+        if (is_nan(l) || is_nan(u) || l > u)
+            throw std::invalid_argument("Invalid STL hybrid observation range");
+        return FloatDPBounds(l, u);
+    }
+};
+
+bool hybrid_path_has_space(const HybridDiscreteEvolutionRun& run, const HybridDiscretePath& path,
+                           const RealSpace& space) {
+    for (const auto id: path)
+        if (run.history.object(id.trajectory).entries.at(id.entry).work.enclosure.state_auxiliary_space() != space)
+            return false;
+    return true;
+}
+
+class HybridDiscreteSTLWitness final : public DiscreteTimeSignalFamilyInterface::WitnessCandidate {
+    const HybridDiscreteEvolutionRun& _run;
+    HybridDiscretePath _path;
+    Integer _terminal;
+    Integer _first;
+    RealSpace _space;
+    ExactBoxType _box;
+
+  public:
+    HybridDiscreteSTLWitness(const HybridDiscreteEvolutionRun& run, HybridDiscretePath path,
+                             const Integer& terminal, const Integer& first, const RealSpace& space,
+                             ExactBoxType box)
+        : _run(run), _path(std::move(path)), _terminal(terminal), _first(first), _space(space), _box(std::move(box)) {}
+
+    SignalHandle certify() const override {
+        if (!hybrid_discrete_witness_seed_feasible(_run, _terminal, _path, _box))
+            return {};
+        return std::make_shared<HybridDiscretePathSignal>(_run, _path, _space, _first);
+    }
+
+    std::vector<Handle> refine() const override {
+        if (hybrid_discrete_witness_seed_feasible(_run, _terminal, _path, _box))
+            return {};
+        for (SizeType i = 0u; i != _box.dimension(); ++i) {
+            if (_box[i].lower_bound() < _box[i].upper_bound()) {
+                const auto children = _box.split();
+                std::vector<Handle> result;
+                if (!same(children.first, _box) && !children.first.is_empty())
+                    result.push_back(std::make_shared<HybridDiscreteSTLWitness>(_run, _path, _terminal, _first, _space, children.first));
+                if (!same(children.second, _box) && !children.second.is_empty())
+                    result.push_back(std::make_shared<HybridDiscreteSTLWitness>(_run, _path, _terminal, _first, _space, children.second));
+                return result;
+            }
+        }
+        return {};
+    }
+};
+
+class HybridDiscreteSTLFamily final : public DiscreteTimeSignalFamilyInterface {
+    const HybridDiscreteEvolutionRun& _run;
+    Integer _terminal;
+    Integer _first;
+    RealSpace _space;
+
+  public:
+    HybridDiscreteSTLFamily(const HybridDiscreteEvolutionRun& run, const Integer& terminal,
+                            const Integer& first, const RealSpace& space)
+        : _run(run), _terminal(terminal), _first(first), _space(space) {}
+
+    bool visit_cover(const CoverVisitor& visit) const override {
+        if (_run.semantics != Semantics::UPPER)
+            return false;
+        return visit_hybrid_discrete_paths(_run, _terminal, [&](const HybridDiscretePath& path) {
+            if (!hybrid_path_has_space(_run, path, _space))
+                return false;
+            const HybridDiscretePathSignal signal(_run, path, _space, _first);
+            return visit(signal);
+        });
+    }
+
+    void visit_witness_candidates(const WitnessVisitor& visit) const override {
+        if (_run.semantics != Semantics::LOWER)
+            return;
+        visit_hybrid_discrete_paths(_run, _terminal, [&](const HybridDiscretePath& path) {
+            if (!hybrid_path_has_space(_run, path, _space))
+                return true;
+            const auto id = path.front();
+            auto box = _run.history.object(id.trajectory).entries.at(id.entry).work.enclosure.continuous_set().reduced_domain();
+            if (box.is_empty() || !definitely(box.is_bounded()))
+                return true;
+            return visit(std::make_shared<HybridDiscreteSTLWitness>(_run, path, _terminal, _first, _space, std::move(box)));
+        });
+    }
+};
+
+ValidatedKleenean quantify_hybrid_discrete(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                                          const Integer& horizon, const Integer& time,
+                                          const STLSignalFamilyMonitorOptions& options, bool universal) {
+    if (horizon < Integer(0))
+        throw std::invalid_argument("Negative hybrid discrete STL horizon");
+    const auto run = orbit.history().get<HybridDiscreteEvolutionRun>();
+    if (!run || run->semantics != orbit.semantics() ||
+        (run->semantics != Semantics::UPPER && run->semantics != Semantics::LOWER))
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    validate_evolution_history(run->history);
+    const auto root = run->history.root();
+    if (!root)
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    const auto& initial = run->history.object(*root).entries.front().work;
+    const auto first = initial.index;
+    const auto terminal = first + horizon;
+    if (time < first || Rational(time) + formula.horizon() > Rational(terminal))
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    const HybridDiscreteSTLFamily family(*run, terminal, first, initial.enclosure.state_auxiliary_space());
+    return universal ? all(formula, family, Rational(time), options)
+                     : exists(formula, family, Rational(time), options);
+}
+
+} // namespace
+
+ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                      const Integer& horizon, const Integer& time, const STLSignalFamilyMonitorOptions& options) {
+    return quantify_hybrid_discrete(formula, orbit, horizon, time, options, true);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                         const Integer& horizon, const Integer& time, const STLSignalFamilyMonitorOptions& options) {
+    return quantify_hybrid_discrete(formula, orbit, horizon, time, options, false);
 }
 
 STLDiscreteOrbitSignal make_discrete_stl_signal(const Orbit<LabelledEnclosure>& orbit) {

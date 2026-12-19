@@ -144,3 +144,25 @@ interfaces are unchanged; LOWER may now establish E true or A false,
 not universal truth or existential absence. The regression covers a
 complete split path, a path-specific temporal property, exhausted budgets,
 short horizons, early termination, zero duration and constrained sources.
+
+## Discrete hybrid Orbit quantifiers
+
+The discrete hybrid overloads accept an Orbit retaining the native
+HybridDiscreteEvolutionRun, its relative integer horizon and an absolute
+query index. Evolution supplies canonical horizon paths and source witness
+feasibility; Reasoning adapts them to the unchanged STL discrete signal
+family interfaces. Initial admission is not an extra sample, and each
+progression or reset contributes one tick. Alternative paths are not
+flattened into independent time-section hulls. UPPER blocked branches
+conservatively prevent complete coverage; LOWER paths with certified
+whole-source transitions can establish existence independently.
+
+This first hybrid observation adapter requires a common ordered real
+state/auxiliary space on the observed path. A path with incompatible
+labels prevents UPPER coverage or is skipped in LOWER witness search.
+Location/event predicates and heterogeneous observation spaces are not
+implemented here. Refinement of a seed establishes feasibility but does
+not restrict already computed reset or progression images. No additional
+semantics or producer contract is required. Tests cover competing resets
+and progressions, initial admission, cover/witness budgets, stopped
+paths and missing native genealogy.
