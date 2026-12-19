@@ -42,6 +42,7 @@
 #include "reasoning/stl_orbit.hpp"
 #include "system/discrete_time_hybrid_automaton.hpp"
 #include "system/hybrid_automata.hpp"
+#include "system/odae.hpp"
 
 using namespace Ariadne;
 
@@ -450,7 +451,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
             return !definitely(result) && possibly(result);
         };
         ContinuousTimeHybridAutomaton system;
-        system.new_mode(mode, {dot(x) = 0});
+        system.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
         HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
         evolver.set_integrator(GradedTaylorSeriesIntegrator(1e-3));
         evolver.configuration().set_maximum_step_size(0.125);
@@ -473,8 +474,8 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(E(truth(), lower, horizon, start)));
 
         ContinuousTimeHybridAutomaton reset;
-        reset.new_mode(mode, {dot(x) = 0});
-        reset.new_mode(target, {dot(x) = 0});
+        reset.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        reset.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
         reset.new_transition(mode, event, target, {next(x) = x + 3}, x >= -2, EventKind::URGENT);
         HybridContinuousTimeEvolver<ValidatedTag> jumping(reset);
         jumping.set_integrator(GradedTaylorSeriesIntegrator(1e-3));
