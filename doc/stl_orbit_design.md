@@ -186,3 +186,24 @@ lack the preceding flow tube, so a separate Evolution change is required
 before certifying continuous hybrid witnesses. Tests exercise split versus
 unsplit coverage, the cover budget, an urgent reset at the initial clock,
 physical-time horizon queries, premature stops and zero duration.
+
+## Continuous hybrid LOWER Orbit quantifiers
+
+Use the same physical-time observation oracle for native continuous hybrid
+UPPER covers and certified LOWER paths. Evolution supplies the complete
+path visitor and constructive source feasibility; Reasoning performs no
+numerical event admission. The LOWER adapter implements STL witness
+candidates, with source-box refinement only for feasibility. It does not
+restrict later charts or infer existence from a union of outer sections.
+Incompatible observation spaces and incomplete clock coverage cannot
+certify a witness. Both sides of a reset remain conservative observations
+at its physical time; no left/right point convention is selected.
+
+The existing public overloads now accept both producer semantics; LOWER
+can prove existential truth and refute universal truth, not prove a
+complete outer cover. Tests preserve the UPPER regressions and cover
+split LOWER paths, duality, witness budgets, reset and stopped paths,
+zero duration and the independently certified no-jump and optional-reset
+continuations of a bounded-input inclusion. Tighter flow evidence,
+heterogeneous observation spaces and combined UPPER/LOWER results remain
+separate work.

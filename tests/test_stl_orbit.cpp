@@ -38,11 +38,13 @@
 #include "function/taylor_function.hpp"
 #include "hybrid/hybrid_box_set.hpp"
 #include "integration/integrator.hpp"
+#include "integration/selected_inclusion_integrator.hpp"
 #include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
 #include "system/discrete_time_hybrid_automaton.hpp"
 #include "system/hybrid_automata.hpp"
 #include "system/odae.hpp"
+#include "system/odai.hpp"
 
 using namespace Ariadne;
 
@@ -471,7 +473,13 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(E(positive, split, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(A(truth(), split, Rational(1, 2), start)));
         const auto lower = evolver.orbit(initial, termination, Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(unknown(E(truth(), lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!positive, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(!alternatives, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, lower, horizon, start, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), lower, Rational(1, 2), start)));
 
         ContinuousTimeHybridAutomaton reset;
         reset.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
@@ -491,6 +499,42 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(A(truth(), stopped, horizon, start)));
         const auto zero = jumping.orbit(source, HybridTime(0.0_x, 3), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(definitely(A(truth(), zero, start, start)));
+        const auto lower_jump = jumping.orbit(source, termination, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(at_end, lower_jump, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!at_end, lower_jump, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(at_reset, lower_jump, horizon, start)));
+        const auto lower_stopped = jumping.orbit(source, HybridTime(0.25_x, 0), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), lower_stopped, horizon, start)));
+        const auto lower_zero = jumping.orbit(source, HybridTime(0.0_x, 3), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower_zero, start, start)));
+    }
+
+    void test_quantified_hybrid_continuous_inclusion() {
+        const RealVariable x("x"), u("u");
+        const DiscreteLocation mode(1), target(2);
+        const DiscreteEvent event("optional");
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(mode, OrdinaryDifferentialAlgebraicInclusion(
+            {dot(x) = 1 + u}, RealVariablesBox({Real(-0.125_x) <= u <= Real(0.125_x)})));
+        system.new_mode(target, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
+        system.new_transition(mode, event, target, {next(x) = x + 2},
+                              x >= Real(0.015625_x), EventKind::PERMISSIVE);
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+        evolver.set_integrator(TaylorPicardIntegrator(step_maximum_error = 1e-7),
+                               ConstantApproximation(), ConstantApproximation());
+        evolver.configuration().set_maximum_step_size(0.03125);
+        evolver.configuration().set_enable_reconditioning(false);
+        const HybridExactBox initial(mode, RealSpace({x}), ExactBoxType({{0, 0}}));
+        const Rational start(0), horizon(1, 16);
+        const auto lower = evolver.orbit(initial, HybridTime(0.0625_x, 2), Semantics::LOWER);
+        const auto flowed = F(predicate(RealExpression(x) < Real(1)), {horizon, horizon});
+        const auto jumped = F(predicate(RealExpression(x) > Real(2)), {horizon, horizon});
+        ARIADNE_TESTING_PROVE(definitely(E(flowed, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(jumped, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(flowed, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(jumped, lower, horizon, start)));
+        const auto impossible = E(flowed && jumped, lower, horizon, start);
+        ARIADNE_TESTING_PROVE(!definitely(impossible) && possibly(impossible));
     }
 
     void test_quantified_continuous_run() {
@@ -693,6 +737,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_discrete_stl_input_witness_search);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_discrete_orbit);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_continuous_upper_orbit);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_continuous_inclusion);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_run);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);

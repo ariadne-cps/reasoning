@@ -286,13 +286,15 @@ inline ValidatedKleenean E(const STLFormula& f, const ContinuousTimeEvolver<Vali
  *  rational clock. The producer's UPPER semantics and complete native
  *  paths provide the outer cover. Both sides of a jump are conservatively
  *  observed at its physical time; no interpolation across resets is used.
- *  A common ordered state/auxiliary space is required. LOWER, NONE,
- *  incompatible or incomplete paths and exhausted budgets yield indeterminacy.
+ *  Certified native LOWER paths provide existential witnesses, not outer
+ *  coverage. A common ordered state/auxiliary space is required. NONE,
+ *  incompatible or incomplete paths and exhausted budgets cannot prove
+ *  a conclusion without other sufficient evidence.
  */
 ValidatedKleenean all(const STLFormula&, const Orbit<HybridEnclosure>&,
                       const Rational& horizon, const Rational& time,
                       const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
-/** @brief Existential dual for native continuous hybrid UPPER paths. */
+/** @brief Existential satisfaction using native continuous hybrid path evidence. */
 ValidatedKleenean exists(const STLFormula&, const Orbit<HybridEnclosure>&,
                          const Rational& horizon, const Rational& time,
                          const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());

@@ -1236,7 +1236,88 @@ LabelledEnclosure hybrid_continuous_observation(const HybridEnclosure& enclosure
     return LabelledEnclosure(enclosure.continuous_set(), enclosure.state_space(), enclosure.auxiliary_space());
 }
 
-/** @brief Present complete native continuous hybrid outer paths to STL. */
+/** @brief Build the same conservative observation oracle for either semantics. */
+std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
+    const HybridContinuousEvolutionRun& run, const HybridContinuousPath& path, const RealSpace& space) {
+    const auto& history = *run.history;
+    const auto entry_at = [&](EvolutionCheckpointId id) -> const HybridEvolutionEntry& {
+        return history.object(id.trajectory).entries.at(id.entry);
+    };
+    const auto& seed = entry_at(path.checkpoints.front()).work.enclosure;
+    if (seed.state_auxiliary_space() != space)
+        return {};
+    Orbit<LabelledEnclosure> observations(hybrid_continuous_observation(seed), TimeDomainType::CONTINUOUS, Semantics::NONE);
+    const auto add = [&](const HybridEnclosure& enclosure) {
+        if (enclosure.state_auxiliary_space() != space)
+            return false;
+        observations.adjoin_reach(hybrid_continuous_observation(enclosure));
+        return true;
+    };
+    for (const auto id: path.checkpoints) {
+        const auto& entry = entry_at(id);
+        // Retain both sides of resets and the original source of a
+        // recombination, at their own physical clocks. Shared outer
+        // contributions may widen the observation, never narrow it.
+        if (!add(entry.work.enclosure))
+            return {};
+        if (entry.result) {
+            for (const auto& contribution: entry.result->contributions) {
+                if (contribution.kind == EvolutionSetKind::REACH && !add(contribution.enclosure))
+                    return {};
+            }
+        }
+    }
+    const auto& final = entry_at(path.checkpoints.back()).result->contributions.at(path.final_ordinal).enclosure;
+    if (final.state_auxiliary_space() != space)
+        return {};
+    observations.adjoin_final(hybrid_continuous_observation(final));
+    try {
+        return std::make_shared<STLContinuousOrbitSignal>(observations);
+    } catch (const std::invalid_argument&) {
+        return {};
+    }
+}
+
+/** @brief A native LOWER path, certified by Evolution before observation. */
+class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterface::WitnessCandidate {
+    const HybridContinuousEvolutionRun& _run;
+    HybridContinuousPath _path;
+    Rational _terminal;
+    RealSpace _space;
+    ExactBoxType _box;
+
+  public:
+    HybridContinuousSTLWitness(const HybridContinuousEvolutionRun& run, HybridContinuousPath path,
+                               const Rational& terminal, const RealSpace& space, ExactBoxType box)
+        : _run(run), _path(std::move(path)), _terminal(terminal), _space(space), _box(std::move(box)) {}
+
+    SignalHandle certify() const override {
+        if (!hybrid_continuous_witness_seed_feasible(_run, _terminal, _path, _box))
+            return {};
+        return hybrid_continuous_path_signal(_run, _path, _space);
+    }
+
+    std::vector<Handle> refine() const override {
+        // Refinement proves only source feasibility. It does not restrict
+        // subsequent numerical charts or select independent reached points.
+        if (hybrid_continuous_witness_seed_feasible(_run, _terminal, _path, _box))
+            return {};
+        for (SizeType i = 0u; i != _box.dimension(); ++i) {
+            if (_box[i].lower_bound() < _box[i].upper_bound()) {
+                const auto children = _box.split();
+                std::vector<Handle> result;
+                if (!same(children.first, _box) && !children.first.is_empty())
+                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _space, children.first));
+                if (!same(children.second, _box) && !children.second.is_empty())
+                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _space, children.second));
+                return result;
+            }
+        }
+        return {};
+    }
+};
+
+/** @brief Present complete native continuous hybrid covers and witnesses to STL. */
 class HybridContinuousSTLFamily final : public ContinuousTimeSignalFamilyInterface {
     const HybridContinuousEvolutionRun& _run;
     Rational _terminal;
@@ -1248,47 +1329,21 @@ class HybridContinuousSTLFamily final : public ContinuousTimeSignalFamilyInterfa
 
     bool visit_cover(const CoverVisitor& visit) const override {
         return visit_hybrid_continuous_upper_paths(_run, _terminal, [&](const HybridContinuousPath& path) {
-            const auto& history = *_run.history;
-            const auto entry_at = [&](EvolutionCheckpointId id) -> const HybridEvolutionEntry& {
-                return history.object(id.trajectory).entries.at(id.entry);
-            };
-            const auto& seed = entry_at(path.checkpoints.front()).work.enclosure;
+            const auto signal = hybrid_continuous_path_signal(_run, path, _space);
+            return signal && visit(*signal);
+        });
+    }
+
+    void visit_witness_candidates(const WitnessVisitor& visit) const override {
+        visit_hybrid_continuous_lower_paths(_run, _terminal, [&](const HybridContinuousPath& path) {
+            const auto id = path.checkpoints.front();
+            const auto& seed = _run.history->object(id.trajectory).entries.at(id.entry).work.enclosure;
             if (seed.state_auxiliary_space() != _space)
-                return false;
-            Orbit<LabelledEnclosure> observations(hybrid_continuous_observation(seed), TimeDomainType::CONTINUOUS, Semantics::NONE);
-            const auto add = [&](const HybridEnclosure& enclosure) {
-                if (enclosure.state_auxiliary_space() != _space)
-                    return false;
-                observations.adjoin_reach(hybrid_continuous_observation(enclosure));
                 return true;
-            };
-            for (const auto id: path.checkpoints) {
-                const auto& entry = entry_at(id);
-                // Retain both sides of a reset and the original source
-                // of a recombination. These are outer observations at
-                // their own physical clocks, never interpolated samples.
-                if (!add(entry.work.enclosure))
-                    return false;
-                if (entry.result) {
-                    for (const auto& contribution: entry.result->contributions) {
-                        if (contribution.kind == EvolutionSetKind::REACH && !add(contribution.enclosure))
-                            return false;
-                    }
-                }
-            }
-            const auto& final = entry_at(path.checkpoints.back()).result->contributions.at(path.final_ordinal).enclosure;
-            if (final.state_auxiliary_space() != _space)
-                return false;
-            observations.adjoin_final(hybrid_continuous_observation(final));
-            std::optional<STLContinuousOrbitSignal> signal;
-            try {
-                signal.emplace(observations);
-            } catch (const std::invalid_argument&) {
-                // Incompatible clocks, missing time coverage or empty
-                // observations do not constitute a complete outer cover.
-                return false;
-            }
-            return visit(*signal);
+            auto box = seed.continuous_set().reduced_domain();
+            if (box.is_empty() || !definitely(box.is_bounded()))
+                return true;
+            return visit(std::make_shared<HybridContinuousSTLWitness>(_run, path, _terminal, _space, std::move(box)));
         });
     }
 };
@@ -1300,7 +1355,8 @@ ValidatedKleenean quantify_hybrid_continuous(const STLFormula& formula, const Or
     if (!is_finite(horizon) || horizon < Rational(0) || !is_finite(time))
         throw std::invalid_argument("Invalid hybrid continuous STL query");
     const auto run = orbit.history().get<HybridContinuousEvolutionRun>();
-    if (!run || !run->history || run->semantics != orbit.semantics() || run->semantics != Semantics::UPPER)
+    if (!run || !run->history || run->semantics != orbit.semantics() ||
+        (run->semantics != Semantics::UPPER && run->semantics != Semantics::LOWER))
         return ValidatedKleenean(LogicalValue::INDETERMINATE);
     validate_evolution_history(*run->history);
     const auto root = run->history->root();
