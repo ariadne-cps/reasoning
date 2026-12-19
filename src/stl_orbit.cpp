@@ -27,6 +27,7 @@
  */
 
 #include "reasoning/stl_orbit.hpp"
+#include "evolution/continuous_trajectory_evidence.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -777,17 +778,82 @@ namespace {
 using NativeContinuousRun = ContinuousTimeEvolver<ValidatedTag>::EvolutionRun;
 using ContinuousStepKind = ContinuousTimeEvolver<ValidatedTag>::StepKind;
 
-/** @brief Adapt complete native UPPER paths without interpreting them as witnesses. */
-class NativeContinuousCoverFamily final : public ContinuousTimeSignalFamilyInterface {
+/** @brief A whole native LOWER path, with constructive source feasibility. */
+class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamilyInterface::WitnessCandidate {
+    const NativeContinuousRun& _run;
+    Rational _horizon;
+    ContinuousWitnessCandidate _candidate;
+    ExactBoxType _box;
+
+  public:
+    NativeContinuousWitnessCandidate(const NativeContinuousRun& run, const Rational& horizon,
+                                     const ContinuousWitnessCandidate& candidate, ExactBoxType box)
+        : _run(run), _horizon(horizon), _candidate(candidate), _box(std::move(box)) {}
+
+    SignalHandle certify() const override {
+        if (!continuous_witness_seed_feasible(_run, _horizon, _candidate, _box))
+            return {};
+        const auto& entries = _run.history.object(_candidate.seed.trajectory).entries;
+        Orbit<LabelledEnclosure> path(entries.front().work.second, TimeDomainType::CONTINUOUS, Semantics::NONE);
+        for (const auto& entry: entries) {
+            for (const auto& contribution: entry.result->contributions) {
+                if (contribution.kind == EvolutionSetKind::REACH)
+                    path.adjoin_reach(contribution.enclosure);
+                else if (contribution.kind == EvolutionSetKind::FINAL)
+                    path.adjoin_final(contribution.enclosure);
+            }
+        }
+        try {
+            return std::make_shared<STLContinuousOrbitSignal>(path);
+        } catch (const std::invalid_argument&) {
+            return {};
+        }
+    }
+
+    std::vector<Handle> refine() const override {
+        // Only refine source feasibility. A smaller source box does not
+        // narrow the existing reached charts without new numerical evidence.
+        if (continuous_witness_seed_feasible(_run, _horizon, _candidate, _box))
+            return {};
+        for (SizeType i = 0u; i != _box.dimension(); ++i) {
+            if (_box[i].lower_bound() < _box[i].upper_bound()) {
+                const auto children = _box.split();
+                std::vector<Handle> result;
+                if (!same(children.first, _box) && !children.first.is_empty())
+                    result.push_back(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, children.first));
+                if (!same(children.second, _box) && !children.second.is_empty())
+                    result.push_back(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, children.second));
+                return result;
+            }
+        }
+        return {};
+    }
+};
+
+/** @brief Adapt native continuous covers and witness candidates. */
+class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInterface {
     const NativeContinuousRun& _run;
     Rational _horizon;
     Rational _first;
     RealSpace _space;
 
   public:
-    NativeContinuousCoverFamily(const NativeContinuousRun& run, const Rational& horizon,
+    NativeContinuousSignalFamily(const NativeContinuousRun& run, const Rational& horizon,
                                 const Rational& first, const RealSpace& space)
         : _run(run), _horizon(horizon), _first(first), _space(space) {}
+
+    void visit_witness_candidates(const WitnessVisitor& visit) const override {
+        if (_run.semantics != Semantics::LOWER)
+            return;
+        for (const auto& candidate: continuous_lower_witness_candidates(_run, _horizon)) {
+            const auto& seed = _run.history.object(candidate.seed.trajectory).entries.at(candidate.seed.entry).work.second;
+            auto box = seed.reduced_domain();
+            if (box.is_empty() || !definitely(box.is_bounded()))
+                continue;
+            if (!visit(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, candidate, std::move(box))))
+                return;
+        }
+    }
 
     bool visit_cover(const CoverVisitor& visit) const override {
         const auto& history = _run.history;
@@ -988,7 +1054,7 @@ ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const Nativ
     }
     validate_evolution_history(run.history);
     const auto root = run.history.root();
-    if (!root || run.semantics != Semantics::UPPER) {
+    if (!root || (run.semantics != Semantics::UPPER && run.semantics != Semantics::LOWER)) {
         return ValidatedKleenean(LogicalValue::INDETERMINATE);
     }
     const auto& seed = run.history.object(*root).entries.front().work.second;
@@ -996,7 +1062,7 @@ ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const Nativ
     if (time < first || time + formula.horizon() > first + horizon) {
         return ValidatedKleenean(LogicalValue::INDETERMINATE);
     }
-    const NativeContinuousCoverFamily family(run, horizon, first, seed.state_auxiliary_space());
+    const NativeContinuousSignalFamily family(run, horizon, first, seed.state_auxiliary_space());
     return universal ? all(formula, family, time, family_options, continuous)
                      : exists(formula, family, time, family_options, continuous);
 }

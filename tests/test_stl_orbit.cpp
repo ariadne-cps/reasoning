@@ -420,11 +420,31 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(A(alternatives, merged, horizon, start, {1u, 0u, 0u})));
 
         const auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(!safe, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(safe, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!safe, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(safe, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(!safe, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, start, {0u, 0u, 0u})));
+        const auto positive = G(predicate(RealExpression(x) > Real(-0.125_x)), {0, horizon});
+        ARIADNE_TESTING_PROVE(definitely(E(positive, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, Rational(1, 2), start)));
 
         const auto zero = evolver.evolution_history(initial, Real(0), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(definitely(A(alternatives, zero, start, start)));
+        config.set_initial_subdivision_depth(0u);
+        config.set_maximum_enclosure_radius(0.125);
+        const auto stopped = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), stopped, horizon, start)));
+        const auto lower_zero = evolver.evolution_history(initial, Real(0), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower_zero, start, start)));
+
+        auto constrained = initial;
+        const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(1u, 0u);
+        constrained.new_positive_state_constraint(coordinate - Real(1 / 4_q));
+        constrained.new_negative_state_constraint(coordinate - Real(1 / 2_q));
+        const auto constrained_run = evolver.evolution_history(constrained, Real(0), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), constrained_run, start, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), constrained_run, start, start, {0u, 0u, 0u})));
     }
 
     void test_validated_continuous_orbit() {

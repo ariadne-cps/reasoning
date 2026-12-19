@@ -111,9 +111,9 @@ existential falsity, not physical existence.
 
 Regression cases cover unsplit versus split sources, shared suffixes,
 cover budgets, out-of-horizon queries, zero duration
-and the deliberate absence of continuous LOWER witnesses. No LOWER
-feasibility or trajectory correlation is inferred from individual reach
-or endpoint enclosures; a native witness certificate is still required.
+and the initial absence of continuous LOWER witnesses in that checkpoint.
+No LOWER feasibility or trajectory correlation is inferred from individual
+reach or endpoint enclosures.
 
 ## Single producer semantics
 
@@ -124,3 +124,23 @@ feasibility remains an Evolution operation; the adapter consumes its
 result without inspecting the numerical producer category. Tests verify
 that generic callbacks scheduled as either UPPER or LOWER cannot produce
 certified quantified evidence when the actual result semantics is NONE.
+
+## Continuous LOWER whole-path witnesses
+
+Evolution now supplies complete native LOWER path candidates and a
+constructive feasibility query on their admitted source boxes. Reasoning
+adapts each candidate to the continuous STL witness interface. A successful
+source-box certificate establishes existence of a physical continuation
+within the whole native path. The observation oracle retains all reach
+pieces and the terminal enclosure of that path. No independent selection
+of reached states and no unproved common parameter restriction is used.
+STL controls witness search, formula evaluation and all budgets.
+
+Refinement is limited to source feasibility: subdividing a source box does
+not narrow already computed continuous flow tubes. Once feasibility is
+certified, an inconclusive formula on the whole path remains inconclusive
+unless separate tighter evolution evidence is available. The public A/E
+interfaces are unchanged; LOWER may now establish E true or A false,
+not universal truth or existential absence. The regression covers a
+complete split path, a path-specific temporal property, exhausted budgets,
+short horizons, early termination, zero duration and constrained sources.

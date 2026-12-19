@@ -229,8 +229,10 @@ STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosur
  *  @details The horizon is a relative physical duration; time is an absolute
  *  rational clock. Uses the validated numerical coverage guarantees of
  *  Evolution and checks that the native history covers the formula horizon.
- *  LOWER and NONE, incomplete paths and exhausted proof budgets yield
- *  indeterminate evidence. UPPER coverage does not certify nonemptiness.
+ *  UPPER coverage can establish universal truth; a certified complete
+ *  LOWER path can establish existential truth (or refute universal truth).
+ *  NONE, incomplete paths and exhausted proof budgets yield indeterminacy.
+ *  UPPER coverage does not certify nonemptiness.
  */
 ValidatedKleenean all(const STLFormula&, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun&,
                       const Rational& horizon, const Rational& time,
