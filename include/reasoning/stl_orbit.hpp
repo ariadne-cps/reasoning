@@ -185,6 +185,7 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
     std::optional<RationalInterval> _relative_origin;
     std::vector<Piece> _pieces;
 
+    RationalInterval absolute_time_window(const RationalInterval&) const;
     std::vector<LabelledEnclosure> sections(const RationalInterval&) const;
     STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace&, bool exact_space,
                              const std::optional<RationalInterval>& certified_domain = std::nullopt,

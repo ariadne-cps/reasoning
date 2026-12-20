@@ -336,8 +336,67 @@ HybridObservationSpace hybrid_observation_space(const STLFormula& formula, const
     return {observed, false};
 }
 
+// A box contractor need not retain the correlation between the observable
+// and the clock. For every exact scalar c, f = (f - c*t) + c*t.
+// Enclose the residual on the original constrained parameter chart and
+// use the physical time window for the second term. Intersect only
+// certified bounds; the choice of c affects precision, not soundness.
+FloatDPBounds clock_correlated_observation(const EffectiveScalarMultivariateFunction& f, const LabelledEnclosure& enclosure,
+                                           const FloatDPBounds& window, const FloatDPBounds& direct) {
+    auto result = direct;
+    try {
+        const auto box = enclosure.reduced_domain();
+        const auto clock = enclosure.time_function();
+        const UpperIntervalType clock_range = box.dimension() == 0u ? clock.range() : Ariadne::apply(clock, box);
+        if (!is_finite(clock_range.lower_bound().raw()) || !is_finite(clock_range.upper_bound().raw()))
+            return result;
+        if (window.lower_raw() <= clock_range.lower_bound().raw() && clock_range.upper_bound().raw() <= window.upper_raw())
+            return result;
+
+        const auto map = compose(f, enclosure.state_auxiliary_function());
+        const auto tighten = [&](const FloatDP& coefficient) {
+            if (!is_finite(coefficient) || coefficient == FloatDP(0u, dp))
+                return;
+            const FloatDPBounds c(coefficient, coefficient);
+            const auto residual = map - clock * c;
+            const UpperIntervalType range = box.dimension() == 0u ? residual.range() : Ariadne::apply(residual, box);
+            if (definitely(range.is_empty()))
+                return;
+            const auto estimate = FloatDPBounds(range.lower_bound().raw(), range.upper_bound().raw()) + c * window;
+            const auto l = max(result.lower_raw(), estimate.lower_raw());
+            const auto u = min(result.upper_raw(), estimate.upper_raw());
+            if (!is_nan(l) && !is_nan(u) && l <= u)
+                result = FloatDPBounds(l, u);
+        };
+
+        // Include unit directions and a scale estimated from the observable
+        // and clock widths. Use an exact floating coefficient for each
+        // residual, even when the estimated ratio is not representable.
+        tighten(FloatDP(1u, dp));
+        tighten(FloatDP(-1, dp));
+        if (is_finite(direct.lower_raw()) && is_finite(direct.upper_raw())) {
+            const Rational clock_width = Rational(clock_range.upper_bound().raw()) - Rational(clock_range.lower_bound().raw());
+            const Rational value_width = Rational(direct.upper_raw()) - Rational(direct.lower_raw());
+            if (clock_width > Rational(0) && value_width > Rational(0)) {
+                const Rational scale = value_width / clock_width;
+                const FloatDPBounds rounded(scale, scale, dp);
+                const auto coefficient = rounded.lower_raw();
+                if (coefficient != FloatDP(1u, dp)) {
+                    tighten(coefficient);
+                    tighten(-coefficient);
+                }
+            }
+        }
+    } catch (const std::exception&) {
+        // Optional residual evaluation can be unavailable for an
+        // observable. Previously certified bounds remain valid.
+    }
+    return result;
+}
+
 FloatDPBounds enclosure_observation_hull(const EffectiveScalarMultivariateFunction& f, const RealSpace& space,
-                                         const std::vector<LabelledEnclosure>& pieces, bool allow_missing = false) {
+                                         const std::vector<LabelledEnclosure>& pieces, bool allow_missing = false,
+                                         const std::optional<FloatDPBounds>& clock_window = std::nullopt) {
     if (f.argument_size() != space.dimension()) {
         throw std::invalid_argument("STL orbit observation dimension mismatch");
     }
@@ -353,8 +412,10 @@ FloatDPBounds enclosure_observation_hull(const EffectiveScalarMultivariateFuncti
         if (is_nan(l) || is_nan(u) || l > u) {
             throw std::invalid_argument("Invalid STL orbit observation range");
         }
-        hull = hull ? FloatDPBounds(min(hull->lower_raw(), l), max(hull->upper_raw(), u))
-                    : FloatDPBounds(l, u);
+        const FloatDPBounds direct(l, u);
+        const auto bounds = clock_window ? clock_correlated_observation(local, enclosure, *clock_window, direct) : direct;
+        hull = hull ? FloatDPBounds(min(hull->lower_raw(), bounds.lower_raw()), max(hull->upper_raw(), bounds.upper_raw()))
+                    : bounds;
     }
     if (!hull) {
         if (allow_missing)
@@ -962,7 +1023,7 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
     }
 }
 
-std::vector<LabelledEnclosure> STLContinuousOrbitSignal::sections(const RationalInterval& time) const {
+RationalInterval STLContinuousOrbitSignal::absolute_time_window(const RationalInterval& time) const {
     if (!is_finite(time.lower_bound()) || !is_finite(time.upper_bound()) || time.lower_bound() > time.upper_bound())
         throw std::invalid_argument("STL continuous orbit requires a finite nonempty time query");
     if (time.lower_bound() < _domain.lower_bound() || time.upper_bound() > _domain.upper_bound())
@@ -970,8 +1031,14 @@ std::vector<LabelledEnclosure> STLContinuousOrbitSignal::sections(const Rational
     // All possible absolute observations of this elapsed-time window.
     // Forgetting the start/clock correlation widens the result; it never
     // selects a particular physical start or invents a LOWER witness.
-    const Rational l = _relative_origin ? _relative_origin->lower_bound() + time.lower_bound() : time.lower_bound();
-    const Rational u = _relative_origin ? _relative_origin->upper_bound() + time.upper_bound() : time.upper_bound();
+    if (_relative_origin)
+        return RationalInterval(_relative_origin->lower_bound() + time.lower_bound(), _relative_origin->upper_bound() + time.upper_bound());
+    return time;
+}
+
+std::vector<LabelledEnclosure> STLContinuousOrbitSignal::sections(const RationalInterval& absolute) const {
+    const auto& l = absolute.lower_bound();
+    const auto& u = absolute.upper_bound();
     // A non-dyadic rational is enclosed by directed rounding, never
     // replaced by a rounded singleton which could omit the requested time.
     const FloatDPBounds window(l, u, dp);
@@ -1003,11 +1070,13 @@ STLContinuousOrbitSignal::ValueType STLContinuousOrbitSignal::evaluate(const Rat
     return range(RationalInterval(time, time));
 }
 STLContinuousOrbitSignal::ValueType STLContinuousOrbitSignal::range(const RationalInterval& time) const {
-    const auto pieces = sections(time);
+    const auto absolute = absolute_time_window(time);
+    const auto pieces = sections(absolute);
+    const auto clock = _relative_origin ? std::optional<FloatDPBounds>(FloatDPBounds(absolute.lower_bound(), absolute.upper_bound(), dp)) : std::nullopt;
     FloatDPExactBox box(_space.dimension());
     for (SizeType i = 0; i < _space.dimension(); ++i) {
         const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(_space.dimension(), i);
-        const auto bounds = enclosure_observation_hull(coordinate, _space, pieces);
+        const auto bounds = enclosure_observation_hull(coordinate, _space, pieces, false, clock);
         if (!is_finite(bounds.lower_raw()) || !is_finite(bounds.upper_raw())) {
             throw std::invalid_argument("STL continuous orbit requires bounded state boxes");
         }
@@ -1019,7 +1088,9 @@ FloatDPBounds STLContinuousOrbitSignal::evaluate_range(const EffectiveScalarMult
     return evaluate_range(f, RationalInterval(time, time));
 }
 FloatDPBounds STLContinuousOrbitSignal::evaluate_range(const EffectiveScalarMultivariateFunction& f, const RationalInterval& time) const {
-    return enclosure_observation_hull(f, _space, sections(time), true);
+    const auto absolute = absolute_time_window(time);
+    const auto clock = _relative_origin ? std::optional<FloatDPBounds>(FloatDPBounds(absolute.lower_bound(), absolute.upper_bound(), dp)) : std::nullopt;
+    return enclosure_observation_hull(f, _space, sections(absolute), true, clock);
 }
 
 STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosure>& orbit) {
@@ -1051,10 +1122,21 @@ void append_continuous_path_clocks(ContinuousPathClocks& clocks, const Entries& 
     }
 }
 
-bool continuous_path_clocks_compatible(const ContinuousPathClocks& clocks, const RationalInterval& initial) {
-    return std::all_of(clocks.begin(), clocks.end(), [&](const auto& clock) {
-        return EvolutionDetail::continuous_evidence_at(*clock.first, initial, clock.second);
-    });
+// Every native checkpoint at elapsed tick r encloses the same physical
+// start translated by r. Intersect those necessary bounds rather than
+// requiring observations at fictitious starts introduced by rounding.
+// A shared recombined suffix still encloses every predecessor's clock.
+std::optional<RationalInterval> continuous_path_origin(const ContinuousPathClocks& clocks, const RationalInterval& initial) {
+    std::optional<RationalInterval> origin(initial);
+    for (const auto& [enclosure, tick]: clocks) {
+        const auto clock = EvolutionDetail::continuous_evidence_clock_range(*enclosure);
+        if (!clock)
+            return {};
+        origin = intersect_clock_ranges(*origin, RationalInterval(clock->lower_bound() - tick, clock->upper_bound() - tick));
+        if (!origin)
+            return {};
+    }
+    return origin;
 }
 
 /** @brief A whole native LOWER path, with constructive source feasibility. */
@@ -1107,10 +1189,11 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
             return {};
         ContinuousPathClocks clocks;
         append_continuous_path_clocks(clocks, entries, entries.size() - 1u);
-        if (!continuous_path_clocks_compatible(clocks, *first))
+        const auto origin = continuous_path_origin(clocks, *first);
+        if (!origin)
             return {};
         try {
-            return std::make_shared<STLContinuousOrbitSignal>(path, path.initial().state_auxiliary_space(), *first, _horizon);
+            return std::make_shared<STLContinuousOrbitSignal>(path, path.initial().state_auxiliary_space(), *origin, _horizon);
         } catch (const std::invalid_argument&) {
             return {};
         }
@@ -1348,12 +1431,12 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                 if (Rational(entries.front().work.first) != Rational(0)) {
                     completed = false;
                 } else if (!definitely(seed.is_empty())) {
-                    // A narrower admitted source can certify a larger
-                    // common domain than the root, but every cover path
-                    // must establish the complete requested query.
+                    // All clocks on this provenance path bound the same
+                    // source origin. Do not demand flow at fictitious starts.
                     const auto local = EvolutionDetail::continuous_evidence_clock_range(seed);
                     const auto first = local ? intersect_clock_ranges(_first, *local) : std::nullopt;
-                    if (!first || !continuous_path_clocks_compatible(clocks, *first)) {
+                    const auto origin = first ? continuous_path_origin(clocks, *first) : std::nullopt;
+                    if (!origin) {
                         reach.resize(saved);
                         clocks.resize(saved_clocks);
                         return false;
@@ -1367,7 +1450,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                     path.adjoin_final(terminal);
                     std::optional<STLContinuousOrbitSignal> signal;
                     try {
-                        signal.emplace(path, _space, *first, _horizon);
+                        signal.emplace(path, _space, *origin, _horizon);
                     } catch (const std::invalid_argument&) {
                         completed = false;
                     }

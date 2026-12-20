@@ -395,3 +395,24 @@ termination, and malformed clock cases. Absolute-time regression scenarios
 are replaced with relative-origin scenarios where the old contract no
 longer applies. Standalone signal observation and robustness interfaces
 remain distinct and retain their explicit evaluation times.
+
+## Relative-clock observation corrections
+
+An admitted origin is bounded by the intersection of the root/source
+clock and every native checkpoint or endpoint clock translated back by
+its exact elapsed tick. This retains the true starts of each certified
+path while eliminating fictitious starts introduced by coarse outer
+clock bounds. Disjoint translated bounds are inconsistent evidence, not
+an arbitrary choice of a start. The existing path and duration checks
+remain mandatory.
+
+A physical-time section may retain correlations that cannot be captured
+by a contracted Cartesian parameter box. For elapsed-time observation,
+intersect the direct scalar range with certified affine clock-residual
+bounds: for any exact coefficient c, evaluate f-c*t on the original
+constrained chart and add c times the absolute query interval. Unit
+coefficients and an optional scale estimated from interval widths are
+precision heuristics only. Neither the residual bounds nor source-clock
+refinement restrict the physical continuation or supply an independent
+LOWER existence certificate. The standalone absolute-time adapters are
+unchanged. Existing regression expectations are retained.
