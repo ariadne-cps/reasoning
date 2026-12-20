@@ -124,6 +124,28 @@ A scalar observation without nonempty sections returns unbounded
 evidence; no arbitrary time or state is chosen. Discrete clocks and
 hybrid native horizon certification are unchanged.
 
+The root's possible domain [l,u+d] is only a necessary query bound.
+It must not be used as the STL oracle's certified domain, nor must the
+root's common domain be imposed on every individual path. At each
+admitted source, intersect its clock range with the root range. UPPER
+must certify the complete formula window on every cover path; LOWER
+needs only one complete feasible path. For LOWER the clock evaluation
+may also use the certified source parameter box, without restricting
+any reached chart. Path endpoint clocks, including recombined suffixes,
+must be compatible with the path-local initial range. If a cover path
+cannot certify the requested window, the cover is incomplete; if a
+witness cannot certify it, the witness is unavailable. Neither implies
+falsity. Source refinement is still driven by feasibility, not temporal
+precision alone.
+
+The observation oracle exposes observation_domain() as the outer hull
+of the retained numerical clock ranges, separately from domain(),
+which remains the common physical domain for STL evaluation. The hull
+does not assert coverage, feasibility or existence at any particular
+time. Regression cases widen the root clock independently of the
+admitted paths and then widen one path's clock, checking both
+quantifiers and paired evidence.
+
 Regression cases cover unsplit versus split sources, shared suffixes,
 cover budgets, out-of-horizon queries, zero duration
 and the initial absence of continuous LOWER witnesses in that checkpoint.

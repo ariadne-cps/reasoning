@@ -231,6 +231,7 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
 
     RealSpace _space;
     RationalInterval _domain;
+    RationalInterval _observation_domain;
     std::vector<Piece> _pieces;
 
     std::vector<LabelledEnclosure> sections(const RationalInterval&) const;
@@ -252,8 +253,12 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
     STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace& observed);
     /** @brief Ordered observed state and auxiliary variables. */
     const RealSpace& space() const override { return _space; }
-    /** @brief Common closed physical-time domain. */
+    /** @brief Common closed physical-time domain used for STL monitoring. */
     RationalInterval domain() const override { return _domain; }
+    /** @brief Outer hull of the retained numerical clock ranges.
+     *  @details Not a certificate of physical existence or temporal coverage.
+     */
+    RationalInterval observation_domain() const { return _observation_domain; }
     /** @brief Enclose states and auxiliary values at one physical time. */
     ValueType evaluate(const Rational&) const override;
     /** @brief Enclose states and auxiliary values over a closed physical-time interval. */

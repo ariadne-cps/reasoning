@@ -886,6 +886,18 @@ std::optional<RationalInterval> common_continuous_domain(const RationalInterval&
     return RationalInterval(first, last);
 }
 
+std::optional<RationalInterval> intersect_clock_ranges(const RationalInterval& a, const RationalInterval& b) {
+    const Rational first = a.lower_bound() < b.lower_bound() ? b.lower_bound() : a.lower_bound();
+    const Rational last = a.upper_bound() < b.upper_bound() ? a.upper_bound() : b.upper_bound();
+    if (last < first)
+        return std::nullopt;
+    return RationalInterval(first, last);
+}
+
+bool contains_time_window(const RationalInterval& domain, const RationalInterval& query) {
+    return domain.lower_bound() <= query.lower_bound() && query.upper_bound() <= domain.upper_bound();
+}
+
 } // namespace
 
 STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit)
@@ -899,7 +911,7 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
 
 STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit, const RealSpace& observed,
                                                    bool exact_space, const std::optional<RationalInterval>& certified_domain)
-    : _space(observed), _domain(Rational(0), Rational(0)) {
+    : _space(observed), _domain(Rational(0), Rational(0)), _observation_domain(Rational(0), Rational(0)) {
     if (orbit.time_domain_type() == TimeDomainType::DISCRETE) {
         throw std::invalid_argument("Cannot adapt a declared discrete orbit as continuous");
     }
@@ -955,6 +967,14 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
     std::sort(_pieces.begin(), _pieces.end(), [](const Piece& lhs, const Piece& rhs) {
         return lhs.clock.lower_bound() < rhs.clock.lower_bound();
     });
+    // Record the outer hull separately: it bounds possible observations,
+    // but does not guarantee their existence or continuous coverage.
+    Rational observation_end = _pieces.front().clock.upper_bound();
+    for (const auto& piece: _pieces) {
+        if (piece.clock.upper_bound() > observation_end)
+            observation_end = piece.clock.upper_bound();
+    }
+    _observation_domain = RationalInterval(_pieces.front().clock.lower_bound(), observation_end);
     // The union of outer clock ranges must at least cover the advertised
     // domain. This is necessary, not sufficient, for full trajectory coverage.
     Rational covered = start;
@@ -1043,17 +1063,46 @@ namespace {
 using NativeContinuousRun = ContinuousTimeEvolver<ValidatedTag>::EvolutionRun;
 using ContinuousStepKind = ContinuousTimeEvolver<ValidatedTag>::StepKind;
 
+// A path can have a tighter clock than the root chart. Check its native
+// endpoints against that clock, including shared suffixes after recombination.
+using ContinuousPathClocks = std::vector<std::pair<const LabelledEnclosure*, Rational>>;
+
+template<class Entries>
+void append_continuous_path_clocks(ContinuousPathClocks& clocks, const Entries& entries, std::size_t last) {
+    for (std::size_t i = 0u; i <= last; ++i) {
+        const auto& entry = entries[i];
+        const Rational tick(entry.work.first);
+        clocks.emplace_back(&entry.work.second, tick);
+        if (!entry.result)
+            continue;
+        for (const auto& contribution: entry.result->contributions) {
+            if (contribution.kind == EvolutionSetKind::FINAL)
+                clocks.emplace_back(&contribution.enclosure, tick);
+            else if (contribution.kind == EvolutionSetKind::INTERMEDIATE && i + 1u < entries.size())
+                clocks.emplace_back(&contribution.enclosure, Rational(entries[i + 1u].work.first));
+        }
+    }
+}
+
+bool continuous_path_clocks_compatible(const ContinuousPathClocks& clocks, const RationalInterval& initial) {
+    return std::all_of(clocks.begin(), clocks.end(), [&](const auto& clock) {
+        return EvolutionDetail::continuous_evidence_at(*clock.first, initial, clock.second);
+    });
+}
+
 /** @brief A whole native LOWER path, with constructive source feasibility. */
 class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamilyInterface::WitnessCandidate {
     const NativeContinuousRun& _run;
     Rational _horizon;
     ContinuousWitnessCandidate _candidate;
     ExactBoxType _box;
+    RationalInterval _query;
 
   public:
     NativeContinuousWitnessCandidate(const NativeContinuousRun& run, const Rational& horizon,
-                                     const ContinuousWitnessCandidate& candidate, ExactBoxType box)
-        : _run(run), _horizon(horizon), _candidate(candidate), _box(std::move(box)) {}
+                                     const ContinuousWitnessCandidate& candidate, ExactBoxType box,
+                                     const RationalInterval& query)
+        : _run(run), _horizon(horizon), _candidate(candidate), _box(std::move(box)), _query(query) {}
 
     SignalHandle certify() const override {
         if (!continuous_witness_seed_feasible(_run, _horizon, _candidate, _box))
@@ -1069,10 +1118,29 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
             }
         }
         const auto initial = EvolutionDetail::continuous_evidence_clock_range(_run.initial());
-        if (!initial)
+        const auto& seed = entries.front().work.second;
+        const auto local = EvolutionDetail::continuous_evidence_clock_range(seed);
+        if (!initial || !local)
             return {};
-        const auto domain = common_continuous_domain(*initial, Rational(entries.back().work.first));
-        if (!domain)
+        const auto admitted = intersect_clock_ranges(*initial, *local);
+        if (!admitted)
+            return {};
+        // The feasible source box certifies the initial witness. Restrict
+        // only its clock evaluation; do not restrict any reached chart.
+        const UpperIntervalType range = seed.number_of_parameters() == 0u ? seed.time_function().range()
+                                                                          : Ariadne::apply(seed.time_function(), _box);
+        const auto l = range.lower_bound().raw(), u = range.upper_bound().raw();
+        if (!is_finite(l) || !is_finite(u) || u < l)
+            return {};
+        const auto first = intersect_clock_ranges(*admitted, RationalInterval(Rational(l), Rational(u)));
+        if (!first)
+            return {};
+        ContinuousPathClocks clocks;
+        append_continuous_path_clocks(clocks, entries, entries.size() - 1u);
+        if (!continuous_path_clocks_compatible(clocks, *first))
+            return {};
+        const auto domain = common_continuous_domain(*first, _horizon);
+        if (!domain || !contains_time_window(*domain, _query))
             return {};
         try {
             return std::make_shared<STLContinuousOrbitSignal>(path, *domain);
@@ -1091,9 +1159,9 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
                 const auto children = _box.split();
                 std::vector<Handle> result;
                 if (!same(children.first, _box) && !children.first.is_empty())
-                    result.push_back(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, children.first));
+                    result.push_back(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, children.first, _query));
                 if (!same(children.second, _box) && !children.second.is_empty())
-                    result.push_back(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, children.second));
+                    result.push_back(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, children.second, _query));
                 return result;
             }
         }
@@ -1107,11 +1175,12 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
     Rational _horizon;
     RationalInterval _first;
     RealSpace _space;
+    RationalInterval _query;
 
   public:
     NativeContinuousSignalFamily(const NativeContinuousRun& run, const Rational& horizon,
-                                 const RationalInterval& first, const RealSpace& space)
-        : _run(run), _horizon(horizon), _first(first), _space(space) {}
+                                 const RationalInterval& first, const RealSpace& space, const RationalInterval& query)
+        : _run(run), _horizon(horizon), _first(first), _space(space), _query(query) {}
 
     void visit_witness_candidates(const WitnessVisitor& visit) const override {
         if (_run.semantics != Semantics::LOWER)
@@ -1121,7 +1190,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
             auto box = seed.reduced_domain();
             if (box.is_empty() || !definitely(box.is_bounded()))
                 continue;
-            if (!visit(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, candidate, std::move(box))))
+            if (!visit(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, candidate, std::move(box), _query)))
                 return;
         }
     }
@@ -1249,10 +1318,13 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
         // Keep only reach contributions on one provenance path at a time.
         // Replacement branches share the suffix but retain their own prefix.
         std::vector<const LabelledEnclosure*> reach;
+        ContinuousPathClocks clocks;
         const auto traverse = [&](const auto& self, EvolutionCheckpointId id,
-                                  const LabelledEnclosure& terminal, const RationalInterval& domain) -> bool {
+                                  const LabelledEnclosure& terminal) -> bool {
             const auto saved = reach.size();
+            const auto saved_clocks = clocks.size();
             const auto& entries = history.object(id.trajectory).entries;
+            append_continuous_path_clocks(clocks, entries, id.entry);
             for (std::size_t i = 0u; i <= id.entry; ++i) {
                 if (entries[i].result) {
                     for (const auto& contribution: entries[i].result->contributions) {
@@ -1269,6 +1341,18 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                 if (Rational(entries.front().work.first) != Rational(0)) {
                     completed = false;
                 } else if (!definitely(seed.is_empty())) {
+                    // A narrower admitted source can certify a larger
+                    // common domain than the root, but every cover path
+                    // must establish the complete requested query.
+                    const auto local = EvolutionDetail::continuous_evidence_clock_range(seed);
+                    const auto first = local ? intersect_clock_ranges(_first, *local) : std::nullopt;
+                    const auto domain = first ? common_continuous_domain(*first, _horizon) : std::nullopt;
+                    if (!domain || !contains_time_window(*domain, _query) ||
+                        !continuous_path_clocks_compatible(clocks, *first)) {
+                        reach.resize(saved);
+                        clocks.resize(saved_clocks);
+                        return false;
+                    }
                     // Reuse the established continuous observation adapter
                     // for this path only, never the flattened entire run.
                     Orbit<LabelledEnclosure> path(seed, TimeDomainType::CONTINUOUS, Semantics::NONE);
@@ -1278,7 +1362,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                     path.adjoin_final(terminal);
                     std::optional<STLContinuousOrbitSignal> signal;
                     try {
-                        signal.emplace(path, domain);
+                        signal.emplace(path, *domain);
                     } catch (const std::invalid_argument&) {
                         completed = false;
                     }
@@ -1288,20 +1372,20 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                 }
             } else {
                 for (const auto source: sources) {
-                    if (!self(self, source, terminal, domain)) {
+                    if (!self(self, source, terminal)) {
                         completed = false;
                         break;
                     }
                 }
             }
             reach.resize(saved);
+            clocks.resize(saved_clocks);
             return completed;
         };
         for (const auto terminal: terminals) {
             const auto& entry = entry_at(terminal);
             const auto& final = entry.result->contributions.front().enclosure;
-            const auto domain = common_continuous_domain(_first, Rational(entry.work.first));
-            if (!domain || !traverse(traverse, terminal, final, *domain)) {
+            if (!traverse(traverse, terminal, final)) {
                 return false;
             }
         }
@@ -1323,10 +1407,13 @@ std::unique_ptr<ContinuousTimeSignalFamilyInterface> make_continuous_run_family(
     const auto first = EvolutionDetail::continuous_evidence_clock_range(seed);
     if (!first)
         return {};
-    const auto domain = common_continuous_domain(*first, horizon);
-    if (!domain || time < domain->lower_bound() || time + formula.horizon() > domain->upper_bound())
+    // The root supplies only a necessary outer time bound. Requiring its
+    // common domain here would discard valid path-local certificates.
+    const RationalInterval possible(first->lower_bound(), first->upper_bound() + horizon);
+    const RationalInterval query(time, time + formula.horizon());
+    if (!contains_time_window(possible, query))
         return {};
-    return std::make_unique<NativeContinuousSignalFamily>(run, horizon, *first, seed.state_auxiliary_space());
+    return std::make_unique<NativeContinuousSignalFamily>(run, horizon, *first, seed.state_auxiliary_space(), query);
 }
 
 ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const NativeContinuousRun& run,

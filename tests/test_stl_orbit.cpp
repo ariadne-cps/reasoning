@@ -755,6 +755,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
             }
             const auto clock = entries.back().work.second.time_function().range();
             ARIADNE_TESTING_PROVE(clock.lower_bound().raw() < clock.upper_bound().raw());
+            const auto oracle = make_continuous_stl_signal(run.project_orbit());
+            ARIADNE_TESTING_PROVE(oracle.domain().upper_bound() < horizon);
+            ARIADNE_TESTING_PROVE(oracle.observation_domain().upper_bound() >= horizon);
             if (semantics == Semantics::UPPER) {
                 ARIADNE_TESTING_PROVE(definitely(A(safe, run, horizon, start)));
                 ARIADNE_TESTING_PROVE(!possibly(E(!safe, run, horizon, start)));
@@ -780,6 +783,60 @@ class Fixture : public Ariadne::Testing::ContextFixture {
             ARIADNE_TESTING_PROVE(unknown(A(interior, run, horizon, Rational(1, 16))));
             ARIADNE_TESTING_PROVE(unknown(E(interior, run, horizon, Rational(1, 16))));
         }
+    }
+
+    void test_quantified_continuous_path_clock_domains() {
+        const RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        const TaylorPicardIntegrator integrator(StepMaximumError(1e-6_pr));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        auto& config = evolver.configuration();
+        config.set_maximum_step_size(0.125);
+        config.set_enable_reconditioning(false);
+        config.set_initial_subdivision_depth(1u);
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {-1, 1}
+        }));
+        const Rational horizon(1, 4), start(0);
+        const auto safe = G(predicate(RealExpression(x) > -2), {0, horizon});
+        const auto unknown = [](const ValidatedKleenean& result) {
+            return !definitely(result) && possibly(result);
+        };
+        const auto widen = [](LabelledEnclosure& enclosure) {
+            auto clock = dynamic_cast<const ValidatedScalarMultivariateTaylorFunctionModelDP&>(enclosure.time_function().reference());
+            clock.set_error(FloatDPError(0x1p-20_x, dp));
+            enclosure.set_time_function(ValidatedScalarMultivariateFunctionPatch(clock));
+        };
+        auto upper = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
+        auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
+        for (auto* run: {&upper, &lower}) {
+            const auto root = run->history.root().value();
+            const auto children = run->history.children(root);
+            ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+            // The producer still starts at zero; only the outer root clock
+            // representation loses precision. Both admitted charts retain it.
+            widen(run->history.object(root).entries.front().work.second);
+            if (run->semantics == Semantics::UPPER) {
+                ARIADNE_TESTING_PROVE(definitely(A(safe, *run, horizon, start)));
+                ARIADNE_TESTING_PROVE(!possibly(E(!safe, *run, horizon, start)));
+            } else {
+                ARIADNE_TESTING_PROVE(definitely(E(safe, *run, horizon, start)));
+                ARIADNE_TESTING_PROVE(!possibly(A(!safe, *run, horizon, start)));
+            }
+            // Now one admitted path cannot certify the full query. It
+            // invalidates complete coverage but not the other LOWER witness.
+            widen(run->history.object(children.front()).entries.front().work.second);
+            if (run->semantics == Semantics::UPPER) {
+                ARIADNE_TESTING_PROVE(unknown(A(safe, *run, horizon, start)));
+                ARIADNE_TESTING_PROVE(unknown(E(!safe, *run, horizon, start)));
+            } else {
+                ARIADNE_TESTING_PROVE(definitely(E(safe, *run, horizon, start)));
+                ARIADNE_TESTING_PROVE(!possibly(A(!safe, *run, horizon, start)));
+            }
+        }
+        ARIADNE_TESTING_PROVE(definitely(E(safe, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!safe, upper, lower, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(safe, upper, lower, horizon, start)));
     }
 
     void test_validated_continuous_orbit() {
@@ -921,6 +978,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_hybrid_observation_spaces);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_run);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_rounded_clocks);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_path_clock_domains);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }
