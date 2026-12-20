@@ -924,6 +924,15 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(E(outside, lower)));
         ARIADNE_TESTING_PROVE(unknown(E(inside, lower)));
         ARIADNE_TESTING_PROVE(definitely(A(inside, upper, lower)));
+
+        // Equal DP intervals do not establish equal termination criteria.
+        const Real other_target(exterior);
+        const auto other_bounds = other_target.get(dp);
+        ARIADNE_TESTING_PROVE(bounds.lower_raw() == other_bounds.lower_raw());
+        ARIADNE_TESTING_PROVE(bounds.upper_raw() == other_bounds.upper_raw());
+        const auto other_lower = evolver.orbit(initial, other_target, Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(positive, upper, other_lower));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)E(positive, upper, other_lower));
     }
 
     void test_quantified_hybrid_continuous_nondyadic_interior() {
@@ -952,6 +961,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(definitely(A(F(safe, {inside, inside}), upper)));
         ARIADNE_TESTING_PROVE(!possibly(E(F(!safe, {inside, inside}), upper)));
         ARIADNE_TESTING_PROVE(unknown(A(F(safe, {outside, outside}), upper)));
+        const auto other_lower = evolver.orbit(initial, HybridTime(Real(outside), 3), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(safe, upper, other_lower));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)E(safe, upper, other_lower));
 
         // A certified native LOWER continuation from an uncertain source
         // can reach the same absolute target after different durations.

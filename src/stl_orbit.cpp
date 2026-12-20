@@ -1837,12 +1837,21 @@ DiscreteHistoryFamily relative_discrete_family(const STLFormula& formula, const 
     return {{}, Integer(0)};
 }
 
-// Distinct effective targets can be disproved, but overlapping numerical
-// bounds never prove equality. The same-target contract remains the caller's.
+// Prove a mismatch even when both targets lie in one DP rounding
+// interval. The same-target contract remains the caller's when neither
+// identity nor separation can be established.
 void require_compatible_targets(const Real& upper, const Real& lower) {
+    if (upper.managed_pointer() == lower.managed_pointer())
+        return;
     const auto a = upper.get(dp);
     const auto b = lower.get(dp);
     if (a.upper_raw() < b.lower_raw() || b.upper_raw() < a.lower_raw())
+        throw std::invalid_argument("STL paired histories have incompatible termination times");
+    if (a.lower_raw() == b.upper_raw() && a.upper_raw() == b.lower_raw())
+        return;
+    const auto refined_a = upper.compute_get(Effort(4u), MultiplePrecision(128u));
+    const auto refined_b = lower.compute_get(Effort(4u), MultiplePrecision(128u));
+    if (refined_a.upper_raw() < refined_b.lower_raw() || refined_b.upper_raw() < refined_a.lower_raw())
         throw std::invalid_argument("STL paired histories have incompatible termination times");
 }
 

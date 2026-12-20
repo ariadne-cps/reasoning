@@ -457,3 +457,14 @@ interval of the 1/3 target, and check a LOWER witness with an uncertain
 source clock and absolute 1/12 termination. A finite refinement budget
 must select the clock-dependent coordinate rather than the wider
 clock-independent coordinate. Overlong formulas remain unresolved.
+
+## Paired effective termination checks
+
+When distinct effective termination handles have overlapping DP bounds,
+check separation at bounded higher precision before combining the UPPER
+and LOWER evidence channels. A certified difference invalidates the pair,
+even when both Real targets round to the same DP interval. Shared handles
+and equal singleton DP bounds need no further comparison. If separation
+cannot be established, the original same-physical-family and same-target
+precondition remains the caller's responsibility. The new ordinary and
+hybrid regressions test mismatches within one DP rounding interval.
