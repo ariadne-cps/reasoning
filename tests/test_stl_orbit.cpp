@@ -818,9 +818,6 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         }));
         const Rational horizon(1, 4);
         const auto safe = G(predicate(RealExpression(x) > -2), {0, horizon});
-        const auto unknown = [](const ValidatedKleenean& result) {
-            return !definitely(result) && possibly(result);
-        };
         const auto widen = [](LabelledEnclosure& enclosure) {
             auto clock = dynamic_cast<const ValidatedScalarMultivariateTaylorFunctionModelDP&>(enclosure.time_function().reference());
             clock.set_error(FloatDPError(0x1p-20_x, dp));
