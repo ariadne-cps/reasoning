@@ -356,11 +356,12 @@ by default; the numerical time partition remains unchanged.
 
 ## History-facing quantification
 
-Application-level quantifiers accept an OrbitHistory, or UPPER and LOWER
-histories of the same physical family, with optional monitor budgets only.
+Application-level quantifiers accept an Orbit, or UPPER and LOWER
+orbits of the same physical family, with optional monitor budgets only.
 The original producer termination and native path are used internally.
-Explicit-clock quantification remains an internal regression/diagnostic
-interface. Python uses the same history-facing overloads.
+OrbitHistory is retrieved internally. Explicit-clock native quantifier
+overloads and their internal header have been removed. Python uses the
+same orbit-facing overloads, including discrete provenance search.
 
 Continuous history monitoring starts at elapsed time zero. An uncertain
 admitted source clock [a,b] maps a relative query [l,u] to the enclosing
@@ -379,3 +380,18 @@ bounds for effective Real targets is not proof of equality; the caller
 must still supply the same physical family and termination criterion.
 The uncertain-start regression exercises the history-facing API across
 the full relative ordinary duration, including both evidence channels.
+
+## Orbit-facing public interface
+
+The sole validated orbit quantification entry points are A, E, all and
+exists on ordinary or hybrid Orbit objects. Explicit-clock diagnostic
+overloads no longer exist. Temporal offsets are expressed in the formula.
+Native run regression fixtures transfer ownership into an Orbit before
+quantification; flattened projections do not constitute evidence. The
+ordinary discrete witness search accepts the same Orbit and infers the
+origin and duration internally. The tests retain proof budgets,
+recombination, resets, missing variables, source feasibility, incompatible
+termination, and malformed clock cases. Absolute-time regression scenarios
+are replaced with relative-origin scenarios where the old contract no
+longer applies. Standalone signal observation and robustness interfaces
+remain distinct and retain their explicit evaluation times.

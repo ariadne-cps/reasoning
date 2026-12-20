@@ -220,3 +220,21 @@ certified smooth extremum over all physical times. Standard validated
 monitoring uses time cells and point witnesses as in STL. Hybrid clocks and
 discontinuities require a separate semantics and are not accepted by these
 ordinary adapters.
+
+
+### Validated path quantification
+
+For an evolution result with retained native evidence, use
+```cpp
+A(specification, orbit);
+E(specification, orbit);
+A(specification, upper, lower);
+E(specification, upper, lower);
+```
+The quantifiers evaluate at the evolution origin. Temporal shifts and
+required horizons are expressed in the specification; no separate clock
+or duration argument is supplied. Reasoning reads the native history
+internally. The two-orbit form requires the same physical family and
+termination, with UPPER first and LOWER second. Missing evidence yields
+indeterminacy. Python uses the same signatures. Ordinary discrete LOWER
+provenance search is available as `find_discrete_stl_witness(specification, orbit)`.

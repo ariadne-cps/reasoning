@@ -41,7 +41,6 @@
 #include "integration/selected_inclusion_integrator.hpp"
 #include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
-#include "../src/stl_orbit_native.hpp"
 #include "system/discrete_time_hybrid_automaton.hpp"
 #include "system/hybrid_automata.hpp"
 #include "system/odae.hpp"
@@ -289,17 +288,20 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto initial = evolver.enclosure(ExactBoxType({
             {-1.0_x, 1.0_x}
         }));
-        const auto run = evolver.evolution_history(initial, Integer(2), Semantics::LOWER);
+        const auto orbit = evolver.orbit(initial, Integer(2), Semantics::LOWER);
+        const auto native = orbit.history().get<DiscreteEvolutionRun>();
+        ARIADNE_TESTING_REQUIRE(native != nullptr);
+        const auto& run = *native;
         const auto positive = predicate(RealExpression(x) > 0);
         const auto negative = predicate(RealExpression(x) < 0);
         const auto alternating = positive && F(negative, {1, 1}) && F(positive, {2, 2});
-        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(2), Integer(0), {0u, 32u}));
-        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(2), Integer(0), {8u, 0u}));
-        const auto witness = find_discrete_stl_witness(alternating, run, Integer(2), Integer(0));
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, orbit, {0u, 32u}));
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, orbit, {8u, 0u}));
+        const auto witness = find_discrete_stl_witness(alternating, orbit);
         ARIADNE_TESTING_REQUIRE(witness.has_value());
-        const auto counterexample = find_discrete_stl_witness(!alternating, run, Integer(2), Integer(0));
+        const auto counterexample = find_discrete_stl_witness(!alternating, orbit);
         ARIADNE_TESTING_PROVE(counterexample.has_value());
-        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(!alternating, run, Integer(2), Integer(0), {8u, 0u}));
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(!alternating, orbit, {8u, 0u}));
         const auto identity = EffectiveVectorMultivariateFunction::identity(1u);
         const auto ranges = discrete_witness_ranges(run, Integer(2), witness->candidate,
                                                     witness->terminal_parameters, identity[0u]);
@@ -309,17 +311,20 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(ranges->at(2u).lower_bound().raw() > 0);
         // Positive observations exist separately at both ticks, but not
         // on the same trajectory. Search exhaustion is not a refutation.
-        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(G(positive, {0, 1}), run, Integer(2), Integer(0)));
-        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(2), Integer(1)));
-        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, run, Integer(3), Integer(0)));
-        const auto upper = evolver.evolution_history(initial, Integer(2), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, upper, Integer(2), Integer(0)));
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(G(positive, {0, 1}), orbit));
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(F(alternating, {1, 1}), orbit));
+        const auto too_short = evolver.orbit(initial, Integer(1), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, too_short));
+        const Orbit<LabelledEnclosure> projected = run.project_orbit();
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, projected));
+        const auto upper = evolver.orbit(initial, Integer(2), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(alternating, upper));
         // A terminal singleton is checked even when it cannot be split.
         const auto point = evolver.enclosure(ExactBoxType({
             {0.5_x, 0.5_x}
         }));
-        const auto point_run = evolver.evolution_history(point, Integer(0), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(find_discrete_stl_witness(positive, point_run, Integer(0), Integer(0), {0u, 1u}).has_value());
+        const auto point_run = evolver.orbit(point, Integer(0), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(find_discrete_stl_witness(positive, point_run, {0u, 1u}).has_value());
         validate_evolution_history(run.history);
     }
 
@@ -340,65 +345,68 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto unknown = [](const ValidatedKleenean& result) {
             return !definitely(result) && possibly(result);
         };
-        const Integer horizon(2), start(0);
-        const auto unsplit = evolver.evolution_history(initial, horizon, Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(unknown(A(eventually, unsplit, horizon, start)));
+        const Integer horizon(2);
+        const auto unsplit = evolver.orbit(initial, horizon, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, unsplit)));
 
         evolver.configuration().set_initial_subdivision_depth(1u);
-        const auto upper = evolver.evolution_history(initial, horizon, Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, upper, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(eventually, upper, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, horizon, start, {1u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, horizon, start, {2u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, Integer(3), start)));
-        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, horizon, Integer(2))));
+        const auto upper = evolver.orbit(initial, horizon, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, upper)));
+        ARIADNE_TESTING_PROVE(unknown(E(eventually, upper)));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, {2u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(F(eventually, {2, 2}), upper)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(eventually, {3, 3}), upper)));
 
-        const auto lower = evolver.evolution_history(initial, horizon, Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(positive, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(positive, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(eventually, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(!eventually, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(positive, lower, horizon, start, {0u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(E(positive, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(positive, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(positive, upper, lower, horizon, start, {0u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(A(eventually, upper, lower, Integer(3), start)));
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(eventually, lower, upper, horizon, start));
+        const auto lower = evolver.orbit(initial, horizon, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(positive, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(positive, lower)));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(!eventually, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, lower, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, upper, lower)));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, upper, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(positive, upper, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, upper, lower, {0u, 0u, 0u})));
+        const auto longer = evolver.orbit(initial, Integer(3), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(eventually, upper, longer));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(eventually, lower, upper));
 
         // Cover exhaustion does not prevent the independent LOWER search.
-        ARIADNE_TESTING_PROVE(definitely(E(positive, upper, lower, horizon, start, {0u, 256u, 8u})));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, upper, lower, {0u, 256u, 8u})));
         // A complete refuting cover needs no witness budget.
-        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, lower, horizon, start, {2u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, upper, lower, {2u, 0u, 0u})));
 
         // Two predecessor paths share the recombined suffix. The source
         // checkpoint at tick one must retain its individual sign.
         evolver.configuration().set_recombination_group_size(2u);
-        const auto merged = evolver.evolution_history(initial, horizon, Semantics::UPPER);
-        ARIADNE_TESTING_REQUIRE(merged.project_orbit().final().size() == 1u);
-        ARIADNE_TESTING_PROVE(definitely(A(eventually, merged, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, merged, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(eventually, merged, horizon, start, {1u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(definitely(A(eventually, merged, horizon, start, {2u, 0u, 0u})));
+        const auto merged = evolver.orbit(initial, horizon, Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(merged.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, merged)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!eventually, merged)));
+        ARIADNE_TESTING_PROVE(unknown(A(eventually, merged, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(eventually, merged, {2u, 0u, 0u})));
 
         // Scheduling an arbitrary callback as UPPER does not make its
         // numerical result validated: the producer reports NONE.
-        const auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
+        auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
                                                            [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
                                                                return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
                                                            });
         ARIADNE_TESTING_PROVE(opaque.semantics == Semantics::NONE);
-        ARIADNE_TESTING_PROVE(unknown(A(truth(), opaque, start, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(falsity(), opaque, start, start)));
-        const auto opaque_lower = run_discrete_evolution_history(initial, Semantics::LOWER,
+        const auto opaque_orbit = std::move(opaque).into_orbit();
+        ARIADNE_TESTING_PROVE(unknown(A(truth(), opaque_orbit)));
+        ARIADNE_TESTING_PROVE(unknown(E(falsity(), opaque_orbit)));
+        auto opaque_lower = run_discrete_evolution_history(initial, Semantics::LOWER,
                                                                  [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
                                                                      return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
                                                                  });
         ARIADNE_TESTING_PROVE(opaque_lower.semantics == Semantics::NONE);
-        ARIADNE_TESTING_PROVE(unknown(E(truth(), opaque_lower, start, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(falsity(), opaque_lower, start, start)));
+        const auto opaque_lower_orbit = std::move(opaque_lower).into_orbit();
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), opaque_lower_orbit)));
+        ARIADNE_TESTING_PROVE(unknown(A(falsity(), opaque_lower_orbit)));
     }
 
     void test_discrete_stl_input_witness_search() {
@@ -411,14 +419,14 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto initial = evolver.enclosure(ExactBoxType({
             {0, 0}
         }));
-        const auto run = evolver.evolution_history(initial, Integer(1), Semantics::LOWER);
+        const auto run = evolver.orbit(initial, Integer(1), Semantics::LOWER);
         const auto positive_input = predicate(RealExpression(a) > 0);
         const auto positive_state = predicate(RealExpression(x) > 0);
         const auto negative_state = predicate(RealExpression(x) < 0);
         const auto consistent = positive_input && F(positive_state, {1, 1});
         const auto inconsistent = positive_input && F(negative_state, {1, 1});
-        ARIADNE_TESTING_PROVE(find_discrete_stl_witness(consistent, run, Integer(1), Integer(0)).has_value());
-        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(inconsistent, run, Integer(1), Integer(0)));
+        ARIADNE_TESTING_PROVE(find_discrete_stl_witness(consistent, run).has_value());
+        ARIADNE_TESTING_PROVE(!find_discrete_stl_witness(inconsistent, run));
     }
 
     void test_quantified_hybrid_discrete_orbit() {
@@ -445,33 +453,32 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto large = F(predicate(RealExpression(x) > Real(2.5_x)), {1, 1});
         const auto alternatives = small || large;
         const auto upper = evolver.orbit(initial, termination, Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper.history())));
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, upper, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(large, upper, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, upper, horizon, start, {1u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, horizon, start, {2u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, upper, Integer(2), start)));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, upper)));
+        ARIADNE_TESTING_PROVE(unknown(E(large, upper)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, upper, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, {2u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(F(alternatives, {1, 1}), upper)));
 
         const auto lower = evolver.orbit(initial, termination, Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(small, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(E(large, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(small, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(small && large, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(large, lower, horizon, start, {0u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(E(large, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(small, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(large, upper, lower, horizon, start, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(E(small, lower)));
+        ARIADNE_TESTING_PROVE(definitely(E(large, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(small, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(small && large, lower)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(large, lower, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, upper, lower)));
+        ARIADNE_TESTING_PROVE(definitely(E(large, upper, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(small, upper, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(large, upper, lower, {0u, 0u, 0u})));
 
         evolver.configuration().set_initial_subdivision_depth(1u);
         const auto split = evolver.orbit(initial, termination, Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start, {4u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, horizon, start, {3u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, {4u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, {3u, 0u, 0u})));
         const auto zero = evolver.orbit(initial, HybridDiscreteTimeTerminationCriterion(start, start), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(truth(), zero, start, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), zero)));
 
         DiscreteTimeHybridAutomaton blocked;
         blocked.new_mode(mode, DifferenceAlgebraicEquation(List<PrimedRealAssignment>{next(x) = x}));
@@ -479,17 +486,17 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         blocked.new_permissive_transition(mode, event, target, {next(x) = x}, x >= 2, x <= -1);
         HybridDiscreteTimeEvolver<ValidatedTag> stopped(blocked);
         const auto incomplete = stopped.orbit(initial, termination, Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(unknown(A(truth(), incomplete, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(falsity(), incomplete, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(truth(), incomplete)));
+        ARIADNE_TESTING_PROVE(unknown(E(falsity(), incomplete)));
         const Orbit<HybridEnclosure> manual(initial);
-        ARIADNE_TESTING_PROVE(unknown(E(truth(), manual, start, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), manual)));
     }
 
     void test_quantified_hybrid_continuous_upper_orbit() {
         const RealVariable x("x");
         const DiscreteLocation mode(1), target(2);
         const DiscreteEvent event("reset");
-        const Rational start(0), horizon(1, 4);
+        const Rational horizon(1, 4);
         const auto unknown = [](const ValidatedKleenean& result) {
             return !definitely(result) && possibly(result);
         };
@@ -504,29 +511,28 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto positive = G(predicate(RealExpression(x) > Real(-0.125_x)), {0, horizon});
         const auto alternatives = negative || positive;
         const auto unsplit = evolver.orbit(initial, termination, Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, unsplit, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, unsplit)));
         evolver.configuration().set_initial_subdivision_depth(1u);
         const auto split = evolver.orbit(initial, termination, Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split.history())));
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, horizon, start, {1u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start, {2u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(E(positive, split, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(truth(), split, Rational(1, 2), start)));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, {2u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, split)));
+        ARIADNE_TESTING_PROVE(unknown(A(G(truth(), {0, Rational(1, 2)}), split)));
         const auto lower = evolver.orbit(initial, termination, Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(E(positive, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(!positive, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(!alternatives, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(positive, lower, horizon, start, {0u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(E(truth(), lower, Rational(1, 2), start)));
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(E(positive, split, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(!positive, split, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(positive, split, lower, horizon, start, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower)));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!positive, lower)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(!alternatives, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, lower, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(E(G(truth(), {0, Rational(1, 2)}), lower)));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split, lower)));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, split, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!positive, split, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, split, lower, {0u, 0u, 0u})));
 
         ContinuousTimeHybridAutomaton reset;
         reset.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
@@ -538,22 +544,22 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const HybridBoxSet source(mode, {-0.25_dec <= x <= 0.25_dec});
         const auto jumped = jumping.orbit(source, termination, Semantics::UPPER);
         const auto at_end = F(predicate(RealExpression(x) > Real(2)), {horizon, horizon});
-        ARIADNE_TESTING_PROVE(definitely(A(at_end, jumped, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!at_end, jumped, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(A(at_end, jumped)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!at_end, jumped)));
         const auto at_reset = predicate(RealExpression(x) > Real(2));
-        ARIADNE_TESTING_PROVE(unknown(A(at_reset, jumped, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(at_reset, jumped)));
         const auto stopped = jumping.orbit(source, HybridTime(0.25_x, 0), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(unknown(A(truth(), stopped, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(A(truth(), stopped)));
         const auto zero = jumping.orbit(source, HybridTime(0.0_x, 3), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(truth(), zero, start, start)));
+        ARIADNE_TESTING_PROVE(definitely(A(truth(), zero)));
         const auto lower_jump = jumping.orbit(source, termination, Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(at_end, lower_jump, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(!at_end, lower_jump, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(at_reset, lower_jump, horizon, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(at_end, lower_jump)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!at_end, lower_jump)));
+        ARIADNE_TESTING_PROVE(unknown(E(at_reset, lower_jump)));
         const auto lower_stopped = jumping.orbit(source, HybridTime(0.25_x, 0), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(unknown(E(truth(), lower_stopped, horizon, start)));
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), lower_stopped)));
         const auto lower_zero = jumping.orbit(source, HybridTime(0.0_x, 3), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower_zero, start, start)));
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower_zero)));
     }
 
     void test_quantified_hybrid_continuous_inclusion() {
@@ -575,15 +581,15 @@ class Fixture : public Ariadne::Testing::ContextFixture {
                                                x
         }),
                                      ExactBoxType({{0, 0}}));
-        const Rational start(0), horizon(1, 16);
+        const Rational horizon(1, 16);
         const auto lower = evolver.orbit(initial, HybridTime(0.0625_x, 2), Semantics::LOWER);
         const auto flowed = F(predicate(RealExpression(x) < Real(1)), {horizon, horizon});
         const auto jumped = F(predicate(RealExpression(x) > Real(2)), {horizon, horizon});
-        ARIADNE_TESTING_PROVE(definitely(E(flowed, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(E(jumped, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(flowed, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(jumped, lower, horizon, start)));
-        const auto impossible = E(flowed && jumped, lower, horizon, start);
+        ARIADNE_TESTING_PROVE(definitely(E(flowed, lower)));
+        ARIADNE_TESTING_PROVE(definitely(E(jumped, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(flowed, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(jumped, lower)));
+        const auto impossible = E(flowed && jumped, lower);
         ARIADNE_TESTING_PROVE(!definitely(impossible) && possibly(impossible));
     }
 
@@ -617,12 +623,12 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_REQUIRE(du.final().size() > 0u);
         ARIADNE_TESTING_PROVE(du.initial().state_auxiliary_space() != (*du.final().begin()).state_auxiliary_space());
         const auto at_step = F(named, {1, 1});
-        ARIADNE_TESTING_PROVE(definitely(A(at_step, du, dl, step, zero_step)));
-        ARIADNE_TESTING_PROVE(definitely(E(at_step, du, dl, step, zero_step)));
-        ARIADNE_TESTING_PROVE(definitely(A(truth(), du, step, zero_step)));
-        ARIADNE_TESTING_PROVE(unknown(A(F(missing, {1, 1}), du, step, zero_step)));
-        ARIADNE_TESTING_PROVE(unknown(E(F(missing, {1, 1}), dl, step, zero_step)));
-        ARIADNE_TESTING_PROVE(unknown(A(F(positional, {1, 1}), du, step, zero_step)));
+        ARIADNE_TESTING_PROVE(definitely(A(at_step, du, dl)));
+        ARIADNE_TESTING_PROVE(definitely(E(at_step, du, dl)));
+        ARIADNE_TESTING_PROVE(definitely(A(truth(), du)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(missing, {1, 1}), du)));
+        ARIADNE_TESTING_PROVE(unknown(E(F(missing, {1, 1}), dl)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(positional, {1, 1}), du)));
 
         ContinuousTimeHybridAutomaton continuous;
         continuous.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0}));
@@ -632,19 +638,19 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         HybridContinuousTimeEvolver<ValidatedTag> flowing(continuous);
         flowing.set_integrator(GradedTaylorSeriesIntegrator(1e-3));
         flowing.configuration().set_maximum_step_size(0.125);
-        const Rational duration(1, 4), zero_time(0);
+        const Rational duration(1, 4);
         const HybridTime continuous_end(0.25_x, 3);
         const auto cu = flowing.orbit(initial, continuous_end, Semantics::UPPER);
         const auto cl = flowing.orbit(initial, continuous_end, Semantics::LOWER);
         ARIADNE_TESTING_REQUIRE(cu.final().size() > 0u);
         ARIADNE_TESTING_PROVE(cu.initial().state_auxiliary_space() != (*cu.final().begin()).state_auxiliary_space());
         const auto at_end = F(named, {duration, duration});
-        ARIADNE_TESTING_PROVE(definitely(A(at_end, cu, cl, duration, zero_time)));
-        ARIADNE_TESTING_PROVE(definitely(E(at_end, cu, cl, duration, zero_time)));
-        ARIADNE_TESTING_PROVE(definitely(A(truth(), cu, duration, zero_time)));
-        ARIADNE_TESTING_PROVE(unknown(A(F(missing, {duration, duration}), cu, duration, zero_time)));
-        ARIADNE_TESTING_PROVE(unknown(E(F(missing, {duration, duration}), cl, duration, zero_time)));
-        ARIADNE_TESTING_PROVE(unknown(A(F(positional, {duration, duration}), cu, duration, zero_time)));
+        ARIADNE_TESTING_PROVE(definitely(A(at_end, cu, cl)));
+        ARIADNE_TESTING_PROVE(definitely(E(at_end, cu, cl)));
+        ARIADNE_TESTING_PROVE(definitely(A(truth(), cu)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(missing, {duration, duration}), cu)));
+        ARIADNE_TESTING_PROVE(unknown(E(F(missing, {duration, duration}), cl)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(positional, {duration, duration}), cu)));
     }
 
     void test_quantified_continuous_run() {
@@ -658,7 +664,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto initial = evolver.enclosure(ExactBoxType({
             {-1.0_x, 1.0_x}
         }));
-        const Rational horizon(1, 4), start(0);
+        const Rational horizon(1, 4);
         const auto unknown = [](const ValidatedKleenean& result) {
             return !definitely(result) && possibly(result);
         };
@@ -669,68 +675,68 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto safe = G(predicate(RealExpression(x) > -2), {0, horizon});
         const auto upper_orbit = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
         const auto lower_orbit = evolver.orbit(initial, Real(0.25_x), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(A(safe, upper_orbit.history())));
-        ARIADNE_TESTING_PROVE(definitely(E(safe, lower_orbit.history())));
-        ARIADNE_TESTING_PROVE(definitely(A(safe, upper_orbit.history(), lower_orbit.history())));
-        ARIADNE_TESTING_PROVE(!possibly(E(!safe, upper_orbit.history(), lower_orbit.history())));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, OrbitHistory{})));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, upper_orbit)));
+        ARIADNE_TESTING_PROVE(definitely(E(safe, lower_orbit)));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, upper_orbit, lower_orbit)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!safe, upper_orbit, lower_orbit)));
+        ARIADNE_TESTING_PROVE(unknown(A(safe, Orbit<LabelledEnclosure>(initial))));
         const auto overlong = G(truth(), {0, Rational(1, 2)});
-        ARIADNE_TESTING_PROVE(unknown(A(overlong, upper_orbit.history())));
+        ARIADNE_TESTING_PROVE(unknown(A(overlong, upper_orbit)));
         const auto shorter = evolver.orbit(initial, Real(0.125_x), Semantics::LOWER);
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(safe, upper_orbit.history(), shorter.history()));
-        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(safe, lower_orbit.history(), upper_orbit.history()));
-        const auto unsplit = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, unsplit, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(A(safe, unsplit, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(safe, unsplit, horizon, start)));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(safe, upper_orbit, shorter));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(safe, lower_orbit, upper_orbit));
+        const auto unsplit = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, unsplit)));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, unsplit)));
+        ARIADNE_TESTING_PROVE(unknown(E(safe, unsplit)));
 
         config.set_initial_subdivision_depth(1u);
-        const auto split = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, horizon, start, {1u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start, {2u, 0u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, split, Rational(1, 2), start)));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, split, horizon, Rational(1, 8))));
+        const auto split = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, {1u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, {2u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(A(G(safe, {0, Rational(1, 4)}), split)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(safe, {Rational(1, 8), Rational(1, 8)}), split)));
 
         config.set_recombination_group_size(2u);
-        const auto merged = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
-        ARIADNE_TESTING_REQUIRE(merged.project_orbit().final().size() == 1u);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, merged, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(A(safe, merged, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(alternatives, merged, horizon, start, {1u, 0u, 0u})));
+        const auto merged = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        ARIADNE_TESTING_REQUIRE(merged.final().size() == 1u);
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, merged)));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, merged)));
+        ARIADNE_TESTING_PROVE(unknown(A(alternatives, merged, {1u, 0u, 0u})));
 
-        const auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(safe, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(!safe, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(!safe, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, start, {0u, 0u, 0u})));
+        const auto lower = evolver.orbit(initial, Real(0.25_x), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(safe, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!safe, lower)));
+        ARIADNE_TESTING_PROVE(unknown(A(safe, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(!safe, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, {0u, 0u, 0u})));
         const auto positive = G(predicate(RealExpression(x) > Real(-0.125_x)), {0, horizon});
-        ARIADNE_TESTING_PROVE(definitely(E(positive, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, Rational(1, 2), start)));
-        ARIADNE_TESTING_PROVE(definitely(A(safe, unsplit, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!safe, unsplit, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(definitely(E(positive, unsplit, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(!positive, unsplit, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(positive, unsplit, lower, horizon, start, {0u, 0u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(G(safe, {0, Rational(1, 4)}), lower)));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, unsplit, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!safe, unsplit, lower)));
+        ARIADNE_TESTING_PROVE(definitely(E(positive, unsplit, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(A(!positive, unsplit, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(positive, unsplit, lower, {0u, 0u, 0u})));
 
-        const auto zero = evolver.evolution_history(initial, Real(0), Semantics::UPPER);
-        ARIADNE_TESTING_PROVE(definitely(A(alternatives, zero, start, start)));
+        const auto zero = evolver.orbit(initial, Real(0), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, zero)));
         config.set_initial_subdivision_depth(0u);
         config.set_maximum_enclosure_radius(0.125);
-        const auto stopped = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(unknown(E(truth(), stopped, horizon, start)));
-        const auto lower_zero = evolver.evolution_history(initial, Real(0), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower_zero, start, start)));
+        const auto stopped = evolver.orbit(initial, Real(0.25_x), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), stopped)));
+        const auto lower_zero = evolver.orbit(initial, Real(0), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), lower_zero)));
 
         auto constrained = initial;
         const auto coordinate = EffectiveScalarMultivariateFunction::coordinate(1u, 0u);
         constrained.new_positive_state_constraint(coordinate - Real(1 / 4_q));
         constrained.new_negative_state_constraint(coordinate - Real(1 / 2_q));
-        const auto constrained_run = evolver.evolution_history(constrained, Real(0), Semantics::LOWER);
-        ARIADNE_TESTING_PROVE(definitely(E(truth(), constrained_run, start, start)));
-        ARIADNE_TESTING_PROVE(unknown(E(truth(), constrained_run, start, start, {0u, 0u, 0u})));
+        const auto constrained_run = evolver.orbit(constrained, Real(0), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(E(truth(), constrained_run)));
+        ARIADNE_TESTING_PROVE(unknown(E(truth(), constrained_run, {0u, 0u, 0u})));
     }
 
     void test_quantified_continuous_rounded_clocks() {
@@ -744,7 +750,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto initial = evolver.enclosure(ExactBoxType({
             {0, 0.125_x}
         }));
-        const Rational horizon(1, 4), start(0);
+        const Rational horizon(1, 4);
         const auto safe = G(predicate(RealExpression(x) > -1), {0, horizon});
         const auto interior = G(predicate(RealExpression(x) > -1), {0, Rational(1, 8)});
         const auto unknown = [](const ValidatedKleenean& result) {
@@ -756,47 +762,45 @@ class Fixture : public Ariadne::Testing::ContextFixture {
             enclosure.set_time_function(ValidatedScalarMultivariateFunctionPatch(clock));
         };
         for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
-            auto run = evolver.evolution_history(initial, Real(0.25_x), semantics);
-            const auto root = run.history.root().value();
-            auto& entries = run.history.object(root).entries;
-            ARIADNE_TESTING_REQUIRE(entries.size() > 1u);
-            for (auto& entry: entries) {
-                if (entry.work.first != Dyadic(0u))
-                    widen(entry.work.second);
-                for (auto& contribution: entry.result->contributions) {
-                    if (contribution.kind != EvolutionSetKind::REACH)
-                        widen(contribution.enclosure);
+            // Different immutable snapshots exercise each numerical case.
+            for (Nat scenario: {0u, 1u, 2u}) {
+                auto run = evolver.evolution_history(initial, Real(0.25_x), semantics);
+                const auto root = run.history.root().value();
+                auto& entries = run.history.object(root).entries;
+                ARIADNE_TESTING_REQUIRE(entries.size() > 1u);
+                for (auto& entry: entries) {
+                    if (entry.work.first != Dyadic(0u))
+                        widen(entry.work.second);
+                    for (auto& contribution: entry.result->contributions) {
+                        if (contribution.kind != EvolutionSetKind::REACH)
+                            widen(contribution.enclosure);
+                    }
+                }
+                const auto clock = entries.back().work.second.time_function().range();
+                ARIADNE_TESTING_PROVE(clock.lower_bound().raw() < clock.upper_bound().raw());
+                const auto oracle = make_continuous_stl_signal(run.project_orbit());
+                ARIADNE_TESTING_PROVE(oracle.domain().upper_bound() < horizon);
+                ARIADNE_TESTING_PROVE(oracle.observation_domain().upper_bound() >= horizon);
+
+                if (scenario != 0u)
+                    widen(entries.front().work.second);
+                if (scenario == 2u)
+                    entries.back().work.second.set_time_function(entries.front().work.second.time_function());
+                const auto orbit = std::move(run).into_orbit();
+                if (scenario == 2u) {
+                    const auto shifted = F(interior, {Rational(1, 16), Rational(1, 16)});
+                    ARIADNE_TESTING_PROVE(unknown(A(shifted, orbit)));
+                    ARIADNE_TESTING_PROVE(unknown(E(shifted, orbit)));
+                } else if (semantics == Semantics::UPPER) {
+                    ARIADNE_TESTING_PROVE(definitely(A(safe, orbit)));
+                    ARIADNE_TESTING_PROVE(!possibly(E(!safe, orbit)));
+                    ARIADNE_TESTING_PROVE(unknown(E(safe, orbit)));
+                } else {
+                    ARIADNE_TESTING_PROVE(definitely(E(safe, orbit)));
+                    ARIADNE_TESTING_PROVE(!possibly(A(!safe, orbit)));
+                    ARIADNE_TESTING_PROVE(unknown(A(safe, orbit)));
                 }
             }
-            const auto clock = entries.back().work.second.time_function().range();
-            ARIADNE_TESTING_PROVE(clock.lower_bound().raw() < clock.upper_bound().raw());
-            const auto oracle = make_continuous_stl_signal(run.project_orbit());
-            ARIADNE_TESTING_PROVE(oracle.domain().upper_bound() < horizon);
-            ARIADNE_TESTING_PROVE(oracle.observation_domain().upper_bound() >= horizon);
-            if (semantics == Semantics::UPPER) {
-                ARIADNE_TESTING_PROVE(definitely(A(safe, run, horizon, start)));
-                ARIADNE_TESTING_PROVE(!possibly(E(!safe, run, horizon, start)));
-                ARIADNE_TESTING_PROVE(unknown(E(safe, run, horizon, start)));
-            } else {
-                ARIADNE_TESTING_PROVE(definitely(E(safe, run, horizon, start)));
-                ARIADNE_TESTING_PROVE(!possibly(A(!safe, run, horizon, start)));
-                ARIADNE_TESTING_PROVE(unknown(A(safe, run, horizon, start)));
-            }
-
-            // A rounded initial clock leaves only a common interior domain.
-            widen(entries.front().work.second);
-            ARIADNE_TESTING_PROVE(unknown(A(safe, run, horizon, start)));
-            ARIADNE_TESTING_PROVE(unknown(E(safe, run, horizon, start)));
-            if (semantics == Semantics::UPPER) {
-                ARIADNE_TESTING_PROVE(definitely(A(interior, run, horizon, Rational(1, 16))));
-            } else {
-                ARIADNE_TESTING_PROVE(definitely(E(interior, run, horizon, Rational(1, 16))));
-            }
-
-            // Uncertain endpoints are not interchangeable with wrong clocks.
-            entries.back().work.second.set_time_function(entries.front().work.second.time_function());
-            ARIADNE_TESTING_PROVE(unknown(A(interior, run, horizon, Rational(1, 16))));
-            ARIADNE_TESTING_PROVE(unknown(E(interior, run, horizon, Rational(1, 16))));
         }
     }
 
@@ -812,7 +816,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto initial = evolver.enclosure(ExactBoxType({
             {-1, 1}
         }));
-        const Rational horizon(1, 4), start(0);
+        const Rational horizon(1, 4);
         const auto safe = G(predicate(RealExpression(x) > -2), {0, horizon});
         const auto unknown = [](const ValidatedKleenean& result) {
             return !definitely(result) && possibly(result);
@@ -822,36 +826,28 @@ class Fixture : public Ariadne::Testing::ContextFixture {
             clock.set_error(FloatDPError(0x1p-20_x, dp));
             enclosure.set_time_function(ValidatedScalarMultivariateFunctionPatch(clock));
         };
-        auto upper = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
-        auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
-        for (auto* run: {&upper, &lower}) {
-            const auto root = run->history.root().value();
-            const auto children = run->history.children(root);
-            ARIADNE_TESTING_REQUIRE(children.size() == 2u);
-            // The producer still starts at zero; only the outer root clock
-            // representation loses precision. Both admitted charts retain it.
-            widen(run->history.object(root).entries.front().work.second);
-            if (run->semantics == Semantics::UPPER) {
-                ARIADNE_TESTING_PROVE(definitely(A(safe, *run, horizon, start)));
-                ARIADNE_TESTING_PROVE(!possibly(E(!safe, *run, horizon, start)));
-            } else {
-                ARIADNE_TESTING_PROVE(definitely(E(safe, *run, horizon, start)));
-                ARIADNE_TESTING_PROVE(!possibly(A(!safe, *run, horizon, start)));
-            }
-            // Now one admitted path cannot certify the full query. It
-            // invalidates complete coverage but not the other LOWER witness.
-            widen(run->history.object(children.front()).entries.front().work.second);
-            if (run->semantics == Semantics::UPPER) {
-                ARIADNE_TESTING_PROVE(unknown(A(safe, *run, horizon, start)));
-                ARIADNE_TESTING_PROVE(unknown(E(!safe, *run, horizon, start)));
-            } else {
-                ARIADNE_TESTING_PROVE(definitely(E(safe, *run, horizon, start)));
-                ARIADNE_TESTING_PROVE(!possibly(A(!safe, *run, horizon, start)));
-            }
+        for (bool widen_admitted: {false, true}) {
+            const auto make_orbit = [&](Semantics semantics) {
+                auto run = evolver.evolution_history(initial, Real(0.25_x), semantics);
+                const auto root = run.history.root().value();
+                const auto children = run.history.children(root);
+                ARIADNE_TESTING_REQUIRE(children.size() == 2u);
+                // Only clock precision is lost, not the physical duration.
+                widen(run.history.object(root).entries.front().work.second);
+                if (widen_admitted)
+                    widen(run.history.object(children.front()).entries.front().work.second);
+                return std::move(run).into_orbit();
+            };
+            const auto upper = make_orbit(Semantics::UPPER);
+            const auto lower = make_orbit(Semantics::LOWER);
+            ARIADNE_TESTING_PROVE(definitely(A(safe, upper)));
+            ARIADNE_TESTING_PROVE(!possibly(E(!safe, upper)));
+            ARIADNE_TESTING_PROVE(definitely(E(safe, lower)));
+            ARIADNE_TESTING_PROVE(!possibly(A(!safe, lower)));
+            ARIADNE_TESTING_PROVE(definitely(A(safe, upper, lower)));
+            ARIADNE_TESTING_PROVE(definitely(E(safe, upper, lower)));
+            ARIADNE_TESTING_PROVE(!possibly(A(!safe, upper, lower)));
         }
-        ARIADNE_TESTING_PROVE(definitely(E(safe, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(!possibly(A(!safe, upper, lower, horizon, start)));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, upper, lower, horizon, start)));
     }
 
     void test_continuous_witness_temporal_refinement() {
@@ -871,33 +867,31 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         // The y parameter is wider but independent of the clock.
         const auto clock = EffectiveScalarMultivariateFunction::coordinate(initial.number_of_parameters(), 0u);
         initial.set_time_function(initial.configuration().function_factory().create(initial.parameter_domain(), clock));
-        const Rational horizon(1, 4), query(3, 32);
-        const auto safe = G(predicate(RealExpression(x) > -1), {0, Rational(1, 8)});
+        const Rational horizon(1, 4);
+        const auto early = predicate(RealExpression(x) < Real(0.09375_x));
         const auto unknown = [](const ValidatedKleenean& result) {
             return !definitely(result) && possibly(result);
         };
-        const auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
-        const auto upper = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
-        // The source is already feasible. Its full clock range is too
-        // wide, but bisecting x certifies the entire absolute-time query.
-        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, query, {0u, 3u, 0u})));
-        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, query, {0u, 1u, 1u})));
-        ARIADNE_TESTING_PROVE(definitely(E(safe, lower, horizon, query, {0u, 3u, 1u})));
-        ARIADNE_TESTING_PROVE(!possibly(A(!safe, lower, horizon, query, {0u, 3u, 1u})));
-        ARIADNE_TESTING_PROVE(definitely(E(safe, upper, lower, horizon, query, {3u, 3u, 1u})));
-        ARIADNE_TESTING_PROVE(unknown(A(safe, upper, lower, horizon, query, {3u, 3u, 1u})));
-        // The public API evaluates elapsed time from each actual source,
-        // not absolute time zero, even when the initial clock varies.
-        const auto upper_history = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER).history();
-        const auto lower_history = evolver.orbit(initial, Real(0.25_x), Semantics::LOWER).history();
-        const auto relative_safe = G(predicate(RealExpression(x) > -1), {0, horizon});
-        ARIADNE_TESTING_PROVE(definitely(A(relative_safe, upper_history)));
-        ARIADNE_TESTING_PROVE(definitely(E(relative_safe, lower_history)));
-        ARIADNE_TESTING_PROVE(definitely(A(relative_safe, upper_history, lower_history)));
-        ARIADNE_TESTING_PROVE(!possibly(E(!relative_safe, upper_history, lower_history)));
-        // A window longer than the certified run has no feasible start.
+        const auto lower = evolver.orbit(initial, Real(0.25_x), Semantics::LOWER);
+        const auto upper = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        // Full source clock width makes the observation inconclusive.
+        // Narrowing the feasible x clock (not the wider y coordinate)
+        // permits a witness, without restricting any reached chart.
+        ARIADNE_TESTING_PROVE(unknown(E(early, lower, {0u, 3u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(E(early, lower, {0u, 1u, 1u})));
+        // A later observation excludes the initial chart. A narrower
+        // source clock then narrows the absolute section of the flow.
+        const auto late = F(predicate(RealExpression(x) < Real(0.21875_x)), {Rational(1, 8), Rational(1, 8)});
+        ARIADNE_TESTING_PROVE(unknown(E(late, lower, {0u, 3u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(E(late, lower, {0u, 3u, 1u})));
+        ARIADNE_TESTING_PROVE(!possibly(A(!late, lower, {0u, 3u, 1u})));
+        const auto safe = G(predicate(RealExpression(x) > -1), {0, horizon});
+        ARIADNE_TESTING_PROVE(definitely(A(safe, upper)));
+        ARIADNE_TESTING_PROVE(definitely(E(safe, lower)));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, upper, lower)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!safe, upper, lower)));
         const auto too_long = G(predicate(RealExpression(x) > -1), {0, Rational(5, 16)});
-        ARIADNE_TESTING_PROVE(unknown(E(too_long, lower, horizon, Rational(0))));
+        ARIADNE_TESTING_PROVE(unknown(E(too_long, lower)));
     }
 
     void test_validated_continuous_orbit() {

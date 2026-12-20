@@ -313,24 +313,13 @@ bool stl_orbit_has_interval(const pybind11::object& time) {
     return pybind11::isinstance<pybind11::tuple>(time) || pybind11::isinstance<pybind11::list>(time);
 }
 
-/** @brief Python discrete query indices are exact integers, not physical durations. */
-Integer stl_orbit_step(const pybind11::object& value) {
-    namespace py = pybind11;
-    if (py::isinstance<py::bool_>(value))
-        throw py::type_error("STL discrete horizon and time must be integers");
-    if (py::isinstance<py::int_>(value))
-        return Integer(py::str(value).cast<std::string>());
-    if (py::isinstance<Integer>(value))
-        return value.cast<Integer>();
-    throw py::type_error("STL discrete horizon and time must be integers");
-}
-
+template<class EnclosureType>
 void export_stl_quantifiers(pybind11::module& module) {
     namespace py = pybind11;
     for (const auto* name: {"all", "A", "exists", "E"}) {
         const bool universal = std::string(name) == "all" || std::string(name) == "A";
-        module.def(name, [universal](const STLFormula& formula, const OrbitHistory& history, const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) { return universal ? all(formula, history, options, continuous) : exists(formula, history, options, continuous); }, py::arg("formula"), py::arg("history"), py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
-        module.def(name, [universal](const STLFormula& formula, const OrbitHistory& upper, const OrbitHistory& lower, const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) { return universal ? all(formula, upper, lower, options, continuous) : exists(formula, upper, lower, options, continuous); }, py::arg("formula"), py::arg("upper"), py::arg("lower"), py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
+        module.def(name, [universal](const STLFormula& formula, const Orbit<EnclosureType>& orbit, const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) { return universal ? all(formula, orbit, options, continuous) : exists(formula, orbit, options, continuous); }, py::arg("formula"), py::arg("orbit"), py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
+        module.def(name, [universal](const STLFormula& formula, const Orbit<EnclosureType>& upper, const Orbit<EnclosureType>& lower, const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) { return universal ? all(formula, upper, lower, options, continuous) : exists(formula, upper, lower, options, continuous); }, py::arg("formula"), py::arg("upper"), py::arg("lower"), py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
     }
 }
 
@@ -352,16 +341,7 @@ void export_discrete_stl_witness(pybind11::module& module) {
         .def_property_readonly("terminal_parameters", [](const STLDiscreteWitness& witness) {
             return witness.terminal_parameters;
         });
-    module.def("find_discrete_stl_witness", [](const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit, const py::object& horizon, const py::object& time, const STLDiscreteWitnessSearchOptions& options) -> py::object {
-        const auto h = stl_orbit_step(horizon), t = stl_orbit_step(time);
-        const auto run = orbit.history().get<DiscreteEvolutionRun>();
-        if (orbit.time_domain_type() != TimeDomainType::DISCRETE || orbit.semantics() != Semantics::LOWER ||
-            !run || run->semantics != orbit.semantics())
-            return py::none();
-        const auto witness = find_discrete_stl_witness(formula, *run, h, t, options);
-        if (!witness)
-            return py::none();
-        return py::cast(*witness); }, py::arg("formula"), py::arg("orbit"), py::arg("horizon"), py::arg("time"), py::arg("options") = STLDiscreteWitnessSearchOptions());
+    module.def("find_discrete_stl_witness", &find_discrete_stl_witness, py::arg("formula"), py::arg("orbit"), py::arg("options") = STLDiscreteWitnessSearchOptions());
 }
 
 void export_stl_orbit(pybind11::module& module) {
@@ -405,7 +385,8 @@ void export_stl_orbit(pybind11::module& module) {
 
 void reasoning_submodule(pybind11::module& module) {
     export_stl_orbit(module);
-    export_stl_quantifiers(module);
+    export_stl_quantifiers<LabelledEnclosure>(module);
+    export_stl_quantifiers<HybridEnclosure>(module);
     export_discrete_stl_witness(module);
     export_labelled_paving_values(module);
     export_hybrid_augmented_paving_value(module);

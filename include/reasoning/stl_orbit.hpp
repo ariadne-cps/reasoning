@@ -148,8 +148,9 @@ struct STLDiscreteWitness {
 };
 
 /** @brief Search for a common LOWER parameter box certifying a discrete STL formula.
- *  @details The horizon is the full relative integer horizon of the run;
- *  time is an absolute integer clock. Only full formula horizons are checked.
+ *  @details The orbit must retain native ordinary discrete LOWER evidence.
+ *  The formula is evaluated at the evolution origin; the termination
+ *  is obtained from the native run. Only full formula horizons are checked.
  *  Uses the existing validated STL monitor on each common feasible box,
  *  retaining the same parameter choices for all atoms and times. The
  *  supplied native source must represent actual admissible initial states
@@ -159,8 +160,7 @@ struct STLDiscreteWitness {
  *  An invalid clock/query or structurally inconsistent history is rejected.
  */
 std::optional<STLDiscreteWitness> find_discrete_stl_witness(
-    const STLFormula&, const DiscreteEvolutionRun&, const Integer& horizon,
-    const Integer& time, const STLDiscreteWitnessSearchOptions& = {});
+    const STLFormula&, const Orbit<LabelledEnclosure>&, const STLDiscreteWitnessSearchOptions& = {});
 
 /** @brief A finite continuous-time enclosure oracle backed by a snapshot of a complete ordinary orbit.
  *
@@ -235,37 +235,70 @@ STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosur
  *  @details The producer's termination and path evidence are read from the
  *  history. Continuous signals use elapsed time since each admitted source,
  *  not an arbitrarily selected absolute clock. Missing or insufficient
- *  evidence yields indeterminacy. Paired histories must describe the same
+ *  evidence yields indeterminacy. Paired orbits must describe the same
  *  physical family, with UPPER first and LOWER second.
  */
-ValidatedKleenean all(const STLFormula&, const OrbitHistory&,
+ValidatedKleenean all(const STLFormula&, const Orbit<LabelledEnclosure>&,
                       const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
-ValidatedKleenean exists(const STLFormula&, const OrbitHistory&,
+ValidatedKleenean exists(const STLFormula&, const Orbit<LabelledEnclosure>&,
                          const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
-ValidatedKleenean all(const STLFormula&, const OrbitHistory& upper, const OrbitHistory& lower,
+ValidatedKleenean all(const STLFormula&, const Orbit<LabelledEnclosure>& upper, const Orbit<LabelledEnclosure>& lower,
                       const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
-ValidatedKleenean exists(const STLFormula&, const OrbitHistory& upper, const OrbitHistory& lower,
+ValidatedKleenean exists(const STLFormula&, const Orbit<LabelledEnclosure>& upper, const Orbit<LabelledEnclosure>& lower,
                          const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
 /** @brief Universal quantifier at the evolution origin. */
-inline ValidatedKleenean A(const STLFormula& formula, const OrbitHistory& history,
+inline ValidatedKleenean A(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit,
                            const STLSignalFamilyMonitorOptions& family = {},
                            const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return all(formula, history, family, continuous);
+    return all(formula, orbit, family, continuous);
 }
 /** @brief Existential quantifier at the evolution origin. */
-inline ValidatedKleenean E(const STLFormula& formula, const OrbitHistory& history,
+inline ValidatedKleenean E(const STLFormula& formula, const Orbit<LabelledEnclosure>& orbit,
                            const STLSignalFamilyMonitorOptions& family = {},
                            const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return exists(formula, history, family, continuous);
+    return exists(formula, orbit, family, continuous);
 }
 /** @brief Universal quantifier combining the two evidence channels. */
-inline ValidatedKleenean A(const STLFormula& formula, const OrbitHistory& upper, const OrbitHistory& lower,
+inline ValidatedKleenean A(const STLFormula& formula, const Orbit<LabelledEnclosure>& upper, const Orbit<LabelledEnclosure>& lower,
                            const STLSignalFamilyMonitorOptions& family = {},
                            const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
     return all(formula, upper, lower, family, continuous);
 }
 /** @brief Existential quantifier combining the two evidence channels. */
-inline ValidatedKleenean E(const STLFormula& formula, const OrbitHistory& upper, const OrbitHistory& lower,
+inline ValidatedKleenean E(const STLFormula& formula, const Orbit<LabelledEnclosure>& upper, const Orbit<LabelledEnclosure>& lower,
+                           const STLSignalFamilyMonitorOptions& family = {},
+                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return exists(formula, upper, lower, family, continuous);
+}
+
+ValidatedKleenean all(const STLFormula&, const Orbit<HybridEnclosure>&,
+                      const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
+ValidatedKleenean exists(const STLFormula&, const Orbit<HybridEnclosure>&,
+                         const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
+ValidatedKleenean all(const STLFormula&, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                      const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
+ValidatedKleenean exists(const STLFormula&, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                         const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
+/** @brief Universal quantifier at the evolution origin. */
+inline ValidatedKleenean A(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                           const STLSignalFamilyMonitorOptions& family = {},
+                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return all(formula, orbit, family, continuous);
+}
+/** @brief Existential quantifier at the evolution origin. */
+inline ValidatedKleenean E(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+                           const STLSignalFamilyMonitorOptions& family = {},
+                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return exists(formula, orbit, family, continuous);
+}
+/** @brief Universal quantifier combining the two evidence channels. */
+inline ValidatedKleenean A(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
+                           const STLSignalFamilyMonitorOptions& family = {},
+                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return all(formula, upper, lower, family, continuous);
+}
+/** @brief Existential quantifier combining the two evidence channels. */
+inline ValidatedKleenean E(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
                            const STLSignalFamilyMonitorOptions& family = {},
                            const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
     return exists(formula, upper, lower, family, continuous);

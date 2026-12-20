@@ -216,14 +216,14 @@ def test_quantified_stl_orbits():
     for evolve, horizon in cases:
         upper, lower = evolve(a.Semantics.UPPER), evolve(a.Semantics.LOWER)
         safe = a.G(a.predicate(a.RealExpression(x) > a.Real(0)), (0, horizon))
-        assert a.definitely(a.A(safe, upper.history()))
-        assert a.definitely(a.E(safe, lower.history()))
-        assert a.definitely(a.all(safe, upper.history(), lower.history()))
-        assert a.definitely(a.exists(safe, upper.history(), lower.history()))
-        assert not a.possibly(a.E(~safe, upper.history(), lower.history()))
-        assert not a.possibly(a.A(~safe, upper.history(), lower.history()))
+        assert a.definitely(a.A(safe, upper))
+        assert a.definitely(a.E(safe, lower))
+        assert a.definitely(a.all(safe, upper, lower))
+        assert a.definitely(a.exists(safe, upper, lower))
+        assert not a.possibly(a.E(~safe, upper, lower))
+        assert not a.possibly(a.A(~safe, upper, lower))
         options = a.STLSignalFamilyMonitorOptions(0, 0, 0)
-        unresolved = a.E(safe, upper.history(), lower.history(), options)
+        unresolved = a.E(safe, upper, lower, options)
         assert not a.definitely(unresolved) and a.possibly(unresolved)
 
     witness_defaults = a.STLDiscreteWitnessSearchOptions()
@@ -232,11 +232,11 @@ def test_quantified_stl_orbits():
     assert witness_defaults.maximum_boxes == family_defaults.maximum_witness_candidates
 
     lower = discrete.orbit(seed, a.Integer(1), a.Semantics.LOWER)
-    witness = a.find_discrete_stl_witness(a.truth(), lower, 1, 0)
+    witness = a.find_discrete_stl_witness(a.truth(), lower)
     assert witness is not None
     assert len(witness.seed) == 2 and len(witness.terminal) == 2
     assert witness.terminal_parameters.dimension() == 1
-    assert a.find_discrete_stl_witness(a.truth(), lower, 1, 0,
+    assert a.find_discrete_stl_witness(a.truth(), lower,
                                       a.STLDiscreteWitnessSearchOptions(0, 0)) is None
 
 
