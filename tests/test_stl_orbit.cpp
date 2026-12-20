@@ -849,10 +849,9 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         config.set_maximum_enclosure_radius(2.0);
         config.set_enable_reconditioning(false);
         config.set_initial_subdivision_depth(0u);
-        auto initial = evolver.enclosure(ExactBoxType({
-            {0, 0.125_x},
-            {-1, 1}
-        }));
+        const ExactIntervalType x_domain(0, 0.125_x);
+        const ExactIntervalType y_domain(-1, 1);
+        auto initial = evolver.enclosure(ExactBoxType({x_domain, y_domain}));
         // A genuine state-dependent initial clock, not a widened constant.
         // The y parameter is wider but independent of the clock.
         const auto clock = EffectiveScalarMultivariateFunction::coordinate(initial.number_of_parameters(), 0u);

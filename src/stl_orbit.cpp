@@ -1117,8 +1117,9 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
         const auto admitted = intersect_clock_ranges(*initial, *local);
         if (!admitted)
             return {};
-        const UpperIntervalType range = seed.number_of_parameters() == 0u ? seed.time_function().range()
-                                                                          : Ariadne::apply(seed.time_function(), box);
+        UpperIntervalType range = seed.time_function().range();
+        if (seed.number_of_parameters() != 0u)
+            range = Ariadne::apply(seed.time_function(), box);
         const auto l = range.lower_bound().raw(), u = range.upper_bound().raw();
         if (!is_finite(l) || !is_finite(u) || u < l)
             return {};
@@ -1133,6 +1134,12 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
         if (last < first)
             return {};
         return RationalInterval(first, last);
+    }
+
+    static bool better_clock_score(const Rational& excess, const Rational& width, const Rational& other_excess, const Rational& other_width) {
+        if (excess != other_excess)
+            return excess < other_excess;
+        return width < other_width;
     }
 
     static Rational temporal_excess(const RationalInterval& clock, const RationalInterval& allowed) {
@@ -1246,13 +1253,12 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
                 if (e > excess || (e == excess && w >= width))
                     continue;
                 promising.push_back(child_handle(*child));
-                if (!split_excess || static_cast<bool>(e < *split_excess || (e == *split_excess && w < *split_width))) {
+                if (!split_excess || better_clock_score(e, w, *split_excess, *split_width)) {
                     split_excess = e;
                     split_width = w;
                 }
             }
-            if (split_excess && (!best_excess || static_cast<bool>(*split_excess < *best_excess ||
-                                                                  (*split_excess == *best_excess && *split_width < *best_width)))) {
+            if (split_excess && (!best_excess || better_clock_score(*split_excess, *split_width, *best_excess, *best_width))) {
                 best = std::move(promising);
                 best_excess = split_excess;
                 best_width = split_width;
