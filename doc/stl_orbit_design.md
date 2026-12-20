@@ -416,3 +416,23 @@ precision heuristics only. Neither the residual bounds nor source-clock
 refinement restrict the physical continuation or supply an independent
 LOWER existence certificate. The standalone absolute-time adapters are
 unchanged. Existing regression expectations are retained.
+
+## Effective targets between DP ticks
+
+A rational formula endpoint can lie strictly inside the requested Real
+horizon while exceeding its DP lower bound. If the quick DP comparison
+cannot decide, use a bounded higher-precision comparison to certify the
+required time. Never accept mere overlap or a rounded upper bound as
+proof that the requested target contains the formula horizon.
+
+Ordinary UPPER paths are integrated through the DP upper endpoint, so
+this additional comparison can admit a certified interior query. Hybrid
+paths already certify the original effective target (including LOWER
+continuation where required), and may use the same comparison. Ordinary
+LOWER integration still ends at the DP lower endpoint and cannot certify
+queries in the intervening gap. Equality at a genuinely non-dyadic target
+is not established by finite interval refinement; it remains unresolved
+without exact representation evidence. The regression distinguishes a
+rational query immediately below 1/3 from one immediately above it, both
+inside the same DP rounding interval, and checks the independent LOWER
+restriction. No public quantifier signature changes.

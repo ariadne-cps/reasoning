@@ -1508,6 +1508,22 @@ LabelledEnclosure hybrid_continuous_observation(const HybridEnclosure& enclosure
     return LabelledEnclosure(enclosure.continuous_set(), enclosure.state_space(), enclosure.auxiliary_space());
 }
 
+// The producer rounds its physical clock to DP, but the requested
+// effective Real can be compared more accurately with a rational query.
+// A positive certificate suffices; overlapping bounds never prove equality.
+bool target_covers_time(const Real& target, const Rational& required) {
+    const auto bounds = target.get(dp);
+    if (!is_finite(bounds.lower_raw()) || !is_finite(bounds.upper_raw()) || !is_finite(required))
+        return false;
+    if (required <= Rational(bounds.lower_raw()))
+        return true;
+    if (required > Rational(bounds.upper_raw()))
+        return false;
+    // Bounded extra precision; no unbounded equality decision.
+    const auto refined = target.compute_get(Effort(4u), MultiplePrecision(128u));
+    return is_finite(refined.lower_raw()) && required <= Rational(refined.lower_raw());
+}
+
 /** @brief Build the same conservative observation oracle for either semantics. */
 std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
     const HybridContinuousEvolutionRun& run, const HybridContinuousPath& path, const HybridObservationSpace& observation,
@@ -1553,8 +1569,15 @@ std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
         const auto bounds = target.get(dp);
         if (!origin || !is_finite(bounds.lower_raw()))
             return {};
-        const Rational duration = Rational(bounds.lower_raw()) - origin->upper_bound();
-        if (duration < required_duration || duration < Rational(0))
+        Rational duration = Rational(bounds.lower_raw()) - origin->upper_bound();
+        if (required_duration > duration) {
+            // Evolution's path audit certifies continuation to the original
+            // effective target, including rounded terminal sections.
+            if (!target_covers_time(target, origin->upper_bound() + required_duration))
+                return {};
+            duration = required_duration;
+        }
+        if (duration < Rational(0))
             return {};
         return std::make_shared<STLContinuousOrbitSignal>(observations, observation.space, *origin, duration);
     } catch (const std::invalid_argument&) {
@@ -1697,7 +1720,15 @@ std::unique_ptr<ContinuousTimeSignalFamilyInterface> relative_continuous_family(
         const auto bounds = run->requested_duration->get(dp);
         if (!is_finite(bounds.lower_raw()) || bounds.lower_raw() < FloatDP(0, dp))
             return {};
-        const Rational duration(bounds.lower_raw());
+        Rational duration(bounds.lower_raw());
+        const auto required = formula.horizon();
+        if (required > duration) {
+            // Ordinary LOWER integration stops at the DP lower endpoint.
+            // Unlike UPPER, it has no continuation certificate in this gap.
+            if (run->semantics != Semantics::UPPER || !target_covers_time(*run->requested_duration, required))
+                return {};
+            duration = required;
+        }
         return make_continuous_run_family(formula, *run, duration);
     }
     if (const auto run = history.get<HybridContinuousEvolutionRun>()) {

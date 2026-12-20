@@ -891,6 +891,41 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(E(too_long, lower)));
     }
 
+    void test_quantified_continuous_nondyadic_interior() {
+        const RealVariable x("x");
+        const Rational exact_target(1, 3);
+        const Rational epsilon(0x1p-60_x);
+        const Rational interior = exact_target - epsilon;
+        const Rational exterior = exact_target + epsilon;
+        const Real target(exact_target);
+        const auto bounds = target.get(dp);
+        ARIADNE_TESTING_REQUIRE(Rational(bounds.lower_raw()) < interior);
+        ARIADNE_TESTING_REQUIRE(exterior < Rational(bounds.upper_raw()));
+        const auto positive = predicate(RealExpression(x) > -1);
+        const auto inside = F(positive, {interior, interior});
+        const auto outside = F(positive, {exterior, exterior});
+        const auto unknown = [](const ValidatedKleenean& result) {
+            return !definitely(result) && possibly(result);
+        };
+
+        // The two formulas are separated by less than a DP rounding
+        // interval. Only the one strictly inside the target is certified.
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 0});
+        const TaylorPicardIntegrator integrator(StepMaximumError(1e-6_pr));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        evolver.configuration().set_maximum_step_size(0.125);
+        const ExactIntervalType x_domain(0, 0.125_x);
+        const auto initial = evolver.enclosure(ExactBoxType({x_domain}));
+        const auto upper = evolver.orbit(initial, target, Semantics::UPPER);
+        const auto lower = evolver.orbit(initial, target, Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(A(inside, upper)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!inside, upper)));
+        ARIADNE_TESTING_PROVE(unknown(A(outside, upper)));
+        ARIADNE_TESTING_PROVE(unknown(E(outside, lower)));
+        ARIADNE_TESTING_PROVE(unknown(E(inside, lower)));
+        ARIADNE_TESTING_PROVE(definitely(A(inside, upper, lower)));
+    }
+
     void test_validated_continuous_orbit() {
         const RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
@@ -1032,6 +1067,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_rounded_clocks);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_path_clock_domains);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_continuous_witness_temporal_refinement);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_nondyadic_interior);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }
