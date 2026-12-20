@@ -337,7 +337,7 @@ HybridObservationSpace hybrid_observation_space(const STLFormula& formula, const
 }
 
 FloatDPBounds enclosure_observation_hull(const EffectiveScalarMultivariateFunction& f, const RealSpace& space,
-                                         const std::vector<LabelledEnclosure>& pieces) {
+                                         const std::vector<LabelledEnclosure>& pieces, bool allow_missing = false) {
     if (f.argument_size() != space.dimension()) {
         throw std::invalid_argument("STL orbit observation dimension mismatch");
     }
@@ -357,6 +357,8 @@ FloatDPBounds enclosure_observation_hull(const EffectiveScalarMultivariateFuncti
                     : FloatDPBounds(l, u);
     }
     if (!hull) {
+        if (allow_missing)
+            return FloatDPBounds(-FloatDP::inf(dp), FloatDP::inf(dp));
         throw std::invalid_argument("STL orbit observation has no nonempty enclosure");
     }
     return *hull;
@@ -874,12 +876,14 @@ RationalInterval enclosure_clock_range(const LabelledEnclosure& enclosure) {
     return RationalInterval(Rational(l), Rational(u));
 }
 
-Rational singleton_clock(const LabelledEnclosure& enclosure) {
-    const auto clock = enclosure_clock_range(enclosure);
-    if (clock.lower_bound() != clock.upper_bound()) {
-        throw std::invalid_argument("STL continuous orbit requires exact singleton endpoint clocks");
-    }
-    return clock.lower_bound();
+// Native relative durations certify a common physical interval even if the
+// numerical enclosure of the final clock is not a singleton.
+std::optional<RationalInterval> common_continuous_domain(const RationalInterval& initial, const Rational& duration) {
+    const Rational first = initial.upper_bound();
+    const Rational last = initial.lower_bound() + duration;
+    if (last < first)
+        return std::nullopt;
+    return RationalInterval(first, last);
 }
 
 } // namespace
@@ -890,8 +894,11 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
 STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit, const RealSpace& observed)
     : STLContinuousOrbitSignal(orbit, observed, false) {}
 
+STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit, const RationalInterval& certified_domain)
+    : STLContinuousOrbitSignal(orbit, orbit.initial().state_auxiliary_space(), true, certified_domain) {}
+
 STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit, const RealSpace& observed,
-                                                   bool exact_space)
+                                                   bool exact_space, const std::optional<RationalInterval>& certified_domain)
     : _space(observed), _domain(Rational(0), Rational(0)) {
     if (orbit.time_domain_type() == TimeDomainType::DISCRETE) {
         throw std::invalid_argument("Cannot adapt a declared discrete orbit as continuous");
@@ -900,7 +907,7 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
     if (definitely(initial.is_empty())) {
         throw std::invalid_argument("STL continuous orbit has an empty initial enclosure");
     }
-    const Rational start = singleton_clock(initial);
+    const auto initial_clock = enclosure_clock_range(initial);
     const auto add = [this, exact_space](const LabelledEnclosure& enclosure) {
         const auto local = enclosure.state_auxiliary_space();
         if ((exact_space && local != _space) || !contains_observation_space(local, _space)) {
@@ -915,41 +922,56 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
     for (const auto& enclosure: orbit.reach()) {
         add(enclosure);
     }
-    std::optional<Rational> terminal;
+    std::optional<Rational> earliest_final;
+    std::optional<Rational> common_final_lower;
+    std::optional<Rational> common_final_upper;
     for (const auto& enclosure: orbit.final()) {
-        auto copy = enclosure;
-        if (definitely(copy.is_empty())) {
+        if (definitely(enclosure.is_empty()))
             continue;
-        }
-        const Rational t = singleton_clock(copy);
-        if (terminal && t != *terminal) {
-            throw std::invalid_argument("STL continuous orbit has inconsistent final clocks");
-        }
-        terminal = t;
-        add(copy);
+        const auto clock = enclosure_clock_range(enclosure);
+        const Rational l = clock.lower_bound(), u = clock.upper_bound();
+        if (!earliest_final || l < *earliest_final)
+            earliest_final = l;
+        if (!common_final_lower || l > *common_final_lower)
+            common_final_lower = l;
+        if (!common_final_upper || u < *common_final_upper)
+            common_final_upper = u;
+        add(enclosure);
     }
-    if (!terminal || *terminal < start) {
-        throw std::invalid_argument("STL continuous orbit requires a common nonempty final time");
+    if (!earliest_final || *common_final_upper < *common_final_lower)
+        throw std::invalid_argument("STL continuous orbit requires compatible final clocks");
+    if (certified_domain) {
+        _domain = *certified_domain;
+    } else {
+        // With only outer endpoint ranges, advertise only the times known
+        // to lie between every possible start and final clock.
+        if (*earliest_final < initial_clock.upper_bound())
+            throw std::invalid_argument("STL continuous orbit has no common physical-time domain");
+        _domain = RationalInterval(initial_clock.upper_bound(), *earliest_final);
     }
-    _domain = RationalInterval(start, *terminal);
+    const Rational start = _domain.lower_bound(), terminal = _domain.upper_bound();
+    if (!is_finite(start) || !is_finite(terminal) || terminal < start)
+        throw std::invalid_argument("Invalid STL continuous orbit domain");
     std::sort(_pieces.begin(), _pieces.end(), [](const Piece& lhs, const Piece& rhs) {
         return lhs.clock.lower_bound() < rhs.clock.lower_bound();
     });
     // The union of outer clock ranges must at least cover the advertised
     // domain. This is necessary, not sufficient, for full trajectory coverage.
     Rational covered = start;
+    bool started = false;
     for (const auto& piece: _pieces) {
         if (piece.clock.lower_bound() > covered) {
             break;
         }
-        if (piece.clock.upper_bound() > covered) {
+        if (piece.clock.upper_bound() >= covered) {
+            started = true;
             covered = piece.clock.upper_bound();
         }
-        if (covered >= *terminal) {
+        if (started && covered >= terminal) {
             break;
         }
     }
-    if (covered < *terminal) {
+    if (!started || covered < terminal) {
         throw std::invalid_argument("STL continuous orbit has a gap in its clock ranges");
     }
 }
@@ -987,9 +1009,6 @@ std::vector<LabelledEnclosure> STLContinuousOrbitSignal::sections(const Rational
             result.push_back(std::move(section));
         }
     }
-    if (result.empty()) {
-        throw std::invalid_argument("STL continuous orbit has no enclosure for the requested time");
-    }
     return result;
 }
 
@@ -1013,7 +1032,7 @@ FloatDPBounds STLContinuousOrbitSignal::evaluate_range(const EffectiveScalarMult
     return evaluate_range(f, RationalInterval(time, time));
 }
 FloatDPBounds STLContinuousOrbitSignal::evaluate_range(const EffectiveScalarMultivariateFunction& f, const RationalInterval& time) const {
-    return enclosure_observation_hull(f, _space, sections(time));
+    return enclosure_observation_hull(f, _space, sections(time), true);
 }
 
 STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosure>& orbit) {
@@ -1049,8 +1068,14 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
                     path.adjoin_final(contribution.enclosure);
             }
         }
+        const auto initial = EvolutionDetail::continuous_evidence_clock_range(_run.initial());
+        if (!initial)
+            return {};
+        const auto domain = common_continuous_domain(*initial, Rational(entries.back().work.first));
+        if (!domain)
+            return {};
         try {
-            return std::make_shared<STLContinuousOrbitSignal>(path);
+            return std::make_shared<STLContinuousOrbitSignal>(path, *domain);
         } catch (const std::invalid_argument&) {
             return {};
         }
@@ -1080,12 +1105,12 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
 class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInterface {
     const NativeContinuousRun& _run;
     Rational _horizon;
-    Rational _first;
+    RationalInterval _first;
     RealSpace _space;
 
   public:
     NativeContinuousSignalFamily(const NativeContinuousRun& run, const Rational& horizon,
-                                 const Rational& first, const RealSpace& space)
+                                 const RationalInterval& first, const RealSpace& space)
         : _run(run), _horizon(horizon), _first(first), _space(space) {}
 
     void visit_witness_candidates(const WitnessVisitor& visit) const override {
@@ -1133,7 +1158,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                 const auto& entry = entries[i];
                 const Rational tick(entry.work.first);
                 if (tick < Rational(0) || entry.work.second.state_auxiliary_space() != _space ||
-                    singleton_clock(entry.work.second) != _first + tick) {
+                    !EvolutionDetail::continuous_evidence_at(entry.work.second, _first, tick)) {
                     return false;
                 }
                 if (!entry.result) {
@@ -1187,28 +1212,20 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                             }
                             if (contribution.kind == EvolutionSetKind::REACH) {
                                 if (!definitely(enclosure.is_empty())) {
-                                    clocks.push_back(enclosure_clock_range(enclosure));
+                                    const auto clock = EvolutionDetail::continuous_evidence_clock_range(enclosure);
+                                    if (!clock)
+                                        return false;
+                                    clocks.push_back(*clock);
                                 }
                             } else if (contribution.kind == EvolutionSetKind::INTERMEDIATE &&
-                                       singleton_clock(enclosure) == _first + end) {
+                                       EvolutionDetail::continuous_evidence_at(enclosure, _first, end)) {
                                 ++endpoints;
                             } else {
                                 return false;
                             }
                         }
-                        std::sort(clocks.begin(), clocks.end(), [](const auto& lhs, const auto& rhs) {
-                            return lhs.lower_bound() < rhs.lower_bound();
-                        });
-                        Rational covered = _first + tick;
-                        for (const auto& clock: clocks) {
-                            if (clock.lower_bound() > covered) {
-                                break;
-                            }
-                            if (clock.upper_bound() > covered) {
-                                covered = clock.upper_bound();
-                            }
-                        }
-                        if (endpoints != 1u || covered < _first + end) {
+                        if (endpoints != 1u ||
+                            !EvolutionDetail::continuous_evidence_step_covered(std::move(clocks), _first, tick, end)) {
                             return false;
                         }
                         break;
@@ -1218,7 +1235,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                             result.contributions.size() != 1u ||
                             result.contributions.front().kind != EvolutionSetKind::FINAL ||
                             result.contributions.front().enclosure.state_auxiliary_space() != _space ||
-                            singleton_clock(result.contributions.front().enclosure) != _first + tick ||
+                            !EvolutionDetail::continuous_evidence_at(result.contributions.front().enclosure, _first, tick) ||
                             i + 1u != entries.size()) {
                             return false;
                         }
@@ -1233,7 +1250,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
         // Replacement branches share the suffix but retain their own prefix.
         std::vector<const LabelledEnclosure*> reach;
         const auto traverse = [&](const auto& self, EvolutionCheckpointId id,
-                                  const LabelledEnclosure& terminal) -> bool {
+                                  const LabelledEnclosure& terminal, const RationalInterval& domain) -> bool {
             const auto saved = reach.size();
             const auto& entries = history.object(id.trajectory).entries;
             for (std::size_t i = 0u; i <= id.entry; ++i) {
@@ -1261,7 +1278,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                     path.adjoin_final(terminal);
                     std::optional<STLContinuousOrbitSignal> signal;
                     try {
-                        signal.emplace(path);
+                        signal.emplace(path, domain);
                     } catch (const std::invalid_argument&) {
                         completed = false;
                     }
@@ -1271,7 +1288,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                 }
             } else {
                 for (const auto source: sources) {
-                    if (!self(self, source, terminal)) {
+                    if (!self(self, source, terminal, domain)) {
                         completed = false;
                         break;
                     }
@@ -1281,8 +1298,10 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
             return completed;
         };
         for (const auto terminal: terminals) {
-            const auto& final = entry_at(terminal).result->contributions.front().enclosure;
-            if (!traverse(traverse, terminal, final)) {
+            const auto& entry = entry_at(terminal);
+            const auto& final = entry.result->contributions.front().enclosure;
+            const auto domain = common_continuous_domain(_first, Rational(entry.work.first));
+            if (!domain || !traverse(traverse, terminal, final, *domain)) {
                 return false;
             }
         }
@@ -1301,11 +1320,13 @@ std::unique_ptr<ContinuousTimeSignalFamilyInterface> make_continuous_run_family(
         return {};
     }
     const auto& seed = run.history.object(*root).entries.front().work.second;
-    const auto first = singleton_clock(seed);
-    if (time < first || time + formula.horizon() > first + horizon) {
+    const auto first = EvolutionDetail::continuous_evidence_clock_range(seed);
+    if (!first)
         return {};
-    }
-    return std::make_unique<NativeContinuousSignalFamily>(run, horizon, first, seed.state_auxiliary_space());
+    const auto domain = common_continuous_domain(*first, horizon);
+    if (!domain || time < domain->lower_bound() || time + formula.horizon() > domain->upper_bound())
+        return {};
+    return std::make_unique<NativeContinuousSignalFamily>(run, horizon, *first, seed.state_auxiliary_space());
 }
 
 ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const NativeContinuousRun& run,
@@ -1506,7 +1527,15 @@ void require_paired_semantics(Semantics upper, Semantics lower) {
 
 void require_paired_initials(const LabelledEnclosure& upper, const LabelledEnclosure& lower) {
     if (upper.state_auxiliary_space() != lower.state_auxiliary_space() ||
-        singleton_clock(upper) != singleton_clock(lower))
+        discrete_clock(upper) != discrete_clock(lower))
+        throw std::invalid_argument("STL paired evidence has incompatible initial clocks or spaces");
+}
+
+void require_paired_continuous_initials(const LabelledEnclosure& upper, const LabelledEnclosure& lower) {
+    const auto a = enclosure_clock_range(upper);
+    const auto b = enclosure_clock_range(lower);
+    if (upper.state_auxiliary_space() != lower.state_auxiliary_space() ||
+        a.lower_bound() != b.lower_bound() || a.upper_bound() != b.upper_bound())
         throw std::invalid_argument("STL paired evidence has incompatible initial clocks or spaces");
 }
 
@@ -1569,7 +1598,7 @@ ValidatedKleenean all(const STLFormula& formula, const ContinuousTimeEvolver<Val
                       const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
     require_paired_semantics(upper.semantics, lower.semantics);
     if (upper.history.root() && lower.history.root())
-        require_paired_initials(upper.initial(), lower.initial());
+        require_paired_continuous_initials(upper.initial(), lower.initial());
     const auto outer = make_continuous_run_family(formula, upper, horizon, time);
     const auto inner = make_continuous_run_family(formula, lower, horizon, time);
     const PairedSignalFamily<ContinuousTimeSignalFamilyInterface> combined(outer.get(), inner.get());
@@ -1581,7 +1610,7 @@ ValidatedKleenean exists(const STLFormula& formula, const ContinuousTimeEvolver<
                          const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
     require_paired_semantics(upper.semantics, lower.semantics);
     if (upper.history.root() && lower.history.root())
-        require_paired_initials(upper.initial(), lower.initial());
+        require_paired_continuous_initials(upper.initial(), lower.initial());
     const auto outer = make_continuous_run_family(formula, upper, horizon, time);
     const auto inner = make_continuous_run_family(formula, lower, horizon, time);
     const PairedSignalFamily<ContinuousTimeSignalFamilyInterface> combined(outer.get(), inner.get());
@@ -1687,9 +1716,9 @@ bool lower_terminal_refutes(const STLFormula& formula, const Orbit<LabelledEnclo
         if (definitely(enclosure.is_empty())) {
             continue;
         }
-        if (singleton_clock(enclosure) != terminal) {
+        const auto clock = enclosure_clock_range(enclosure);
+        if (clock.lower_bound() != terminal || clock.upper_bound() != terminal)
             continue;
-        }
         Orbit<LabelledEnclosure> witness(enclosure, orbit.time_domain_type(), Semantics::NONE);
         witness.adjoin_final(enclosure);
         // Explicit signal adapters evaluate the whole witness enclosure.

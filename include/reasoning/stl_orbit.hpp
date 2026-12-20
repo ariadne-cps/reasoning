@@ -214,8 +214,9 @@ inline ValidatedKleenean E(const STLFormula& f, const Orbit<HybridEnclosure>& or
 
 /** @brief A finite continuous-time enclosure oracle backed by a snapshot of a complete ordinary orbit.
  *
- * The clock must have a certified singleton value on the initial and all
- * final enclosures. The outer clock ranges must have no gaps. This is a
+ * The initial and final clocks may be nonsingleton. Without a certified
+ * native duration the domain is the common interval between all possible
+ * starts and final times. The outer clock ranges must have no gaps. This is a
  * structural check, not a proof of trajectory coverage: the caller must
  * supply an enclosure of a nonempty family defined throughout the domain.
  * For all initial conditions, use a complete UPPER continuous evolution.
@@ -233,11 +234,17 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
     std::vector<Piece> _pieces;
 
     std::vector<LabelledEnclosure> sections(const RationalInterval&) const;
-    STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace&, bool exact_space);
+    STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace&, bool exact_space,
+                             const std::optional<RationalInterval>& certified_domain = std::nullopt);
 
   public:
     /** @brief Snapshot the initial, reach and final enclosures with their absolute clocks. */
     explicit STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&);
+    /** @brief Observe a path on a common physical domain certified by native evolution.
+     *  @details The caller must establish that every represented trajectory is
+     *  defined throughout this interval; numerical clock ranges alone do not.
+     */
+    STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RationalInterval& certified_domain);
     /** @brief Observe selected named variables across heterogeneous charts.
      *  @details Each chart must contain all requested variables. Evaluate
      *  scalar observations in local coordinates, retaining numerical constraints.
@@ -253,7 +260,9 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
     ValueType range(const RationalInterval&) const override;
     /** @brief Enclose a scalar observation at one physical time. */
     FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction&, const Rational&) const override;
-    /** @brief Enclose a scalar observation over a closed physical-time interval. */
+    /** @brief Enclose a scalar observation over a closed physical-time interval.
+     *  @details Missing nonempty scalar sections yield unbounded evidence.
+     */
     FloatDPBounds evaluate_range(const EffectiveScalarMultivariateFunction&, const RationalInterval&) const override;
 };
 

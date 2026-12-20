@@ -35,6 +35,7 @@
 #include "evolution/hybrid_discrete_time_evolver.hpp"
 #include "evolution/hybrid_set.hpp"
 #include "function/taylor_function.hpp"
+#include "function/taylor_model.hpp"
 #include "hybrid/hybrid_box_set.hpp"
 #include "integration/integrator.hpp"
 #include "integration/selected_inclusion_integrator.hpp"
@@ -717,6 +718,70 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(E(truth(), constrained_run, start, start, {0u, 0u, 0u})));
     }
 
+    void test_quantified_continuous_rounded_clocks() {
+        const RealVariable x("x");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
+        const TaylorPicardIntegrator integrator(StepMaximumError(1e-6_pr));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        evolver.configuration().set_maximum_step_size(0.125);
+        evolver.configuration().set_enable_reconditioning(false);
+        evolver.configuration().set_initial_subdivision_depth(0u);
+        const auto initial = evolver.enclosure(ExactBoxType({
+            {0, 0.125_x}
+        }));
+        const Rational horizon(1, 4), start(0);
+        const auto safe = G(predicate(RealExpression(x) > -1), {0, horizon});
+        const auto interior = G(predicate(RealExpression(x) > -1), {0, Rational(1, 8)});
+        const auto unknown = [](const ValidatedKleenean& result) {
+            return !definitely(result) && possibly(result);
+        };
+        const auto widen = [](LabelledEnclosure& enclosure) {
+            auto clock = dynamic_cast<const ValidatedScalarMultivariateTaylorFunctionModelDP&>(enclosure.time_function().reference());
+            clock.set_error(FloatDPError(0x1p-20_x, dp));
+            enclosure.set_time_function(ValidatedScalarMultivariateFunctionPatch(clock));
+        };
+        for (const auto semantics: {Semantics::UPPER, Semantics::LOWER}) {
+            auto run = evolver.evolution_history(initial, Real(0.25_x), semantics);
+            const auto root = run.history.root().value();
+            auto& entries = run.history.object(root).entries;
+            ARIADNE_TESTING_REQUIRE(entries.size() > 1u);
+            for (auto& entry: entries) {
+                if (entry.work.first != Dyadic(0u))
+                    widen(entry.work.second);
+                for (auto& contribution: entry.result->contributions) {
+                    if (contribution.kind != EvolutionSetKind::REACH)
+                        widen(contribution.enclosure);
+                }
+            }
+            const auto clock = entries.back().work.second.time_function().range();
+            ARIADNE_TESTING_PROVE(clock.lower_bound().raw() < clock.upper_bound().raw());
+            if (semantics == Semantics::UPPER) {
+                ARIADNE_TESTING_PROVE(definitely(A(safe, run, horizon, start)));
+                ARIADNE_TESTING_PROVE(!possibly(E(!safe, run, horizon, start)));
+                ARIADNE_TESTING_PROVE(unknown(E(safe, run, horizon, start)));
+            } else {
+                ARIADNE_TESTING_PROVE(definitely(E(safe, run, horizon, start)));
+                ARIADNE_TESTING_PROVE(!possibly(A(!safe, run, horizon, start)));
+                ARIADNE_TESTING_PROVE(unknown(A(safe, run, horizon, start)));
+            }
+
+            // A rounded initial clock leaves only a common interior domain.
+            widen(entries.front().work.second);
+            ARIADNE_TESTING_PROVE(unknown(A(safe, run, horizon, start)));
+            ARIADNE_TESTING_PROVE(unknown(E(safe, run, horizon, start)));
+            if (semantics == Semantics::UPPER) {
+                ARIADNE_TESTING_PROVE(definitely(A(interior, run, horizon, Rational(1, 16))));
+            } else {
+                ARIADNE_TESTING_PROVE(definitely(E(interior, run, horizon, Rational(1, 16))));
+            }
+
+            // Uncertain endpoints are not interchangeable with wrong clocks.
+            entries.back().work.second.set_time_function(entries.front().work.second.time_function());
+            ARIADNE_TESTING_PROVE(unknown(A(interior, run, horizon, Rational(1, 16))));
+            ARIADNE_TESTING_PROVE(unknown(E(interior, run, horizon, Rational(1, 16))));
+        }
+    }
+
     void test_validated_continuous_orbit() {
         const RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
@@ -855,6 +920,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_continuous_inclusion);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_hybrid_observation_spaces);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_run);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_rounded_clocks);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

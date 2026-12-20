@@ -95,8 +95,8 @@ provides sufficient temporal coverage for the requested formula. No
 additional caller-supplied numerical contract is required. UPPER
 coverage does not itself establish physical nonemptiness.
 
-The native history is audited for consistent absolute singleton clocks,
-positive accepted flow durations, reach-clock coverage of each step,
+The native history is audited for compatibility of absolute clock ranges
+with native relative ticks, positive accepted flow durations, reach-clock coverage of each step,
 same-clock reconditioning and recombination, and terminal horizons at
 least as long as requested (UPPER can round the duration outward). The
 query uses an exact rational absolute clock and a relative horizon. The
@@ -108,6 +108,21 @@ flattened full run. The STL monitor controls the lazy enumeration budget
 and the continuous temporal evaluation. The preliminary audit is not
 bounded by the cover budget. A full cover certifies universal truth or
 existential falsity, not physical existence.
+
+## Rounded ordinary continuous clocks
+
+An endpoint clock enclosure need not be a singleton. The ordinary native
+UPPER audit uses Evolution's clock-compatibility and step-coverage checks,
+also used for LOWER candidates. For an initial clock range [l,u] and a
+certified relative duration d, the common physical domain is [u,l+d],
+when nonempty. This uses the native duration, not a rounded endpoint
+chosen from a numerical enclosure. Without native duration evidence the
+standalone orbit oracle conservatively uses the initial upper bound and
+the earliest final lower bound. Original state-time maps are retained
+and each observation uses all intersecting reach and endpoint charts.
+A scalar observation without nonempty sections returns unbounded
+evidence; no arbitrary time or state is chosen. Discrete clocks and
+hybrid native horizon certification are unchanged.
 
 Regression cases cover unsplit versus split sources, shared suffixes,
 cover budgets, out-of-horizon queries, zero duration
