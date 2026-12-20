@@ -234,7 +234,7 @@ STLDiscreteOrbitSignal::STLDiscreteOrbitSignal(const Orbit<LabelledEnclosure>& o
             continue;
         }
         const Integer k = discrete_clock(enclosure);
-        if (terminal && k != *terminal) {
+        if (terminal.has_value() && static_cast<bool>(k != *terminal)) {
             throw std::invalid_argument("STL discrete orbit has inconsistent final clocks");
         }
         terminal = k;
@@ -942,15 +942,23 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
             continue;
         const auto clock = enclosure_clock_range(enclosure);
         const Rational l = clock.lower_bound(), u = clock.upper_bound();
-        if (!earliest_final || l < *earliest_final)
+        // Rational comparisons return Ariadne::Boolean, whose overloaded
+        // logical operators do not short-circuit. Initialize before comparing.
+        if (!earliest_final) {
             earliest_final = l;
-        if (!common_final_lower || l > *common_final_lower)
             common_final_lower = l;
-        if (!common_final_upper || u < *common_final_upper)
             common_final_upper = u;
+        } else {
+            if (l < *earliest_final)
+                earliest_final = l;
+            if (l > *common_final_lower)
+                common_final_lower = l;
+            if (u < *common_final_upper)
+                common_final_upper = u;
+        }
         add(enclosure);
     }
-    if (!earliest_final || *common_final_upper < *common_final_lower)
+    if (!earliest_final || static_cast<bool>(*common_final_upper < *common_final_lower))
         throw std::invalid_argument("STL continuous orbit requires compatible final clocks");
     if (certified_domain) {
         _domain = *certified_domain;
@@ -1238,13 +1246,13 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
                 if (e > excess || (e == excess && w >= width))
                     continue;
                 promising.push_back(child_handle(*child));
-                if (!split_excess || e < *split_excess || (e == *split_excess && w < *split_width)) {
+                if (!split_excess || static_cast<bool>(e < *split_excess || (e == *split_excess && w < *split_width))) {
                     split_excess = e;
                     split_width = w;
                 }
             }
-            if (split_excess && (!best_excess || *split_excess < *best_excess ||
-                                 (*split_excess == *best_excess && *split_width < *best_width))) {
+            if (split_excess && (!best_excess || static_cast<bool>(*split_excess < *best_excess ||
+                                                                  (*split_excess == *best_excess && *split_width < *best_width)))) {
                 best = std::move(promising);
                 best_excess = split_excess;
                 best_width = split_width;
@@ -1386,7 +1394,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                         break;
                     }
                     case ContinuousStepKind::HORIZON:
-                        if (tick < _horizon || !result.successors.empty() ||
+                        if (static_cast<bool>(tick < _horizon) || !result.successors.empty() ||
                             result.contributions.size() != 1u ||
                             result.contributions.front().kind != EvolutionSetKind::FINAL ||
                             result.contributions.front().enclosure.state_auxiliary_space() != _space ||
@@ -1646,7 +1654,7 @@ std::unique_ptr<ContinuousTimeSignalFamilyInterface> make_hybrid_continuous_fami
         return {};
     const auto& seed = run->initial();
     const auto clock = EvolutionDetail::hybrid_continuous_evidence_clock(seed);
-    if (!clock || clock->lower_bound() != clock->upper_bound())
+    if (!clock || static_cast<bool>(clock->lower_bound() != clock->upper_bound()))
         return {};
     const Rational first = clock->lower_bound();
     if (time < first || time + formula.horizon() > first + horizon)
@@ -1716,7 +1724,7 @@ void require_paired_initials(const HybridEnclosure& upper, const HybridEnclosure
     const auto a = EvolutionDetail::hybrid_continuous_evidence_clock(upper);
     const auto b = EvolutionDetail::hybrid_continuous_evidence_clock(lower);
     if (upper.location() != lower.location() || upper.state_auxiliary_space() != lower.state_auxiliary_space() ||
-        !a || !b || a->lower_bound() != b->lower_bound() || a->upper_bound() != b->upper_bound())
+        !a || !b || static_cast<bool>(a->lower_bound() != b->lower_bound() || a->upper_bound() != b->upper_bound()))
         throw std::invalid_argument("STL paired hybrid evidence has incompatible initial metadata");
 }
 
