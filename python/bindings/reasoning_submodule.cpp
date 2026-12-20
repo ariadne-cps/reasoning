@@ -325,69 +325,12 @@ Integer stl_orbit_step(const pybind11::object& value) {
     throw py::type_error("STL discrete horizon and time must be integers");
 }
 
-/** @brief Dispatch native orbit evidence to the corresponding existing monitor. */
-template<class EnclosureType>
-ValidatedKleenean quantify_stl_orbit(const STLFormula& formula, const Orbit<EnclosureType>& orbit,
-                                     const Orbit<EnclosureType>* lower, const pybind11::object& horizon,
-                                     const pybind11::object& time, const STLSignalFamilyMonitorOptions& options,
-                                     const STLContinuousMonitorOptions& continuous, bool universal) {
-    const auto domain = orbit.time_domain_type();
-    if (lower && (orbit.semantics() != Semantics::UPPER || lower->semantics() != Semantics::LOWER ||
-                  domain != lower->time_domain_type()))
-        throw std::invalid_argument("STL paired orbits require UPPER and LOWER with the same time domain");
-
-    if constexpr (std::is_same_v<EnclosureType, LabelledEnclosure>) {
-        if (domain == TimeDomainType::DISCRETE) {
-            const auto h = stl_orbit_step(horizon), t = stl_orbit_step(time);
-            const auto run = orbit.history().template get<DiscreteEvolutionRun>();
-            if (!run || run->semantics != orbit.semantics())
-                return ValidatedKleenean(LogicalValue::INDETERMINATE);
-            if (!lower)
-                return universal ? all(formula, *run, h, t, options) : exists(formula, *run, h, t, options);
-            const auto inner = lower->history().template get<DiscreteEvolutionRun>();
-            if (!inner || inner->semantics != lower->semantics())
-                return ValidatedKleenean(LogicalValue::INDETERMINATE);
-            return universal ? all(formula, *run, *inner, h, t, options) : exists(formula, *run, *inner, h, t, options);
-        }
-        if (domain == TimeDomainType::CONTINUOUS) {
-            using Run = ContinuousTimeEvolver<ValidatedTag>::EvolutionRun;
-            const auto h = stl_orbit_time(horizon), t = stl_orbit_time(time);
-            const auto run = orbit.history().template get<Run>();
-            if (!run || run->semantics != orbit.semantics())
-                return ValidatedKleenean(LogicalValue::INDETERMINATE);
-            if (!lower)
-                return universal ? all(formula, *run, h, t, options, continuous) : exists(formula, *run, h, t, options, continuous);
-            const auto inner = lower->history().template get<Run>();
-            if (!inner || inner->semantics != lower->semantics())
-                return ValidatedKleenean(LogicalValue::INDETERMINATE);
-            return universal ? all(formula, *run, *inner, h, t, options, continuous) : exists(formula, *run, *inner, h, t, options, continuous);
-        }
-    } else {
-        static_assert(std::is_same_v<EnclosureType, HybridEnclosure>);
-        if (domain == TimeDomainType::DISCRETE) {
-            const auto h = stl_orbit_step(horizon), t = stl_orbit_step(time);
-            if (!lower)
-                return universal ? all(formula, orbit, h, t, options) : exists(formula, orbit, h, t, options);
-            return universal ? all(formula, orbit, *lower, h, t, options) : exists(formula, orbit, *lower, h, t, options);
-        }
-        if (domain == TimeDomainType::CONTINUOUS) {
-            const auto h = stl_orbit_time(horizon), t = stl_orbit_time(time);
-            if (!lower)
-                return universal ? all(formula, orbit, h, t, options, continuous) : exists(formula, orbit, h, t, options, continuous);
-            return universal ? all(formula, orbit, *lower, h, t, options, continuous) : exists(formula, orbit, *lower, h, t, options, continuous);
-        }
-    }
-    return ValidatedKleenean(LogicalValue::INDETERMINATE);
-}
-
-template<class EnclosureType>
 void export_stl_quantifiers(pybind11::module& module) {
     namespace py = pybind11;
-    using OrbitType = Orbit<EnclosureType>;
     for (const auto* name: {"all", "A", "exists", "E"}) {
         const bool universal = std::string(name) == "all" || std::string(name) == "A";
-        module.def(name, [universal](const STLFormula& formula, const OrbitType& orbit, const py::object& horizon, const py::object& time, const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) { return quantify_stl_orbit<EnclosureType>(formula, orbit, nullptr, horizon, time, options, continuous, universal); }, py::arg("formula"), py::arg("orbit"), py::arg("horizon"), py::arg("time"), py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
-        module.def(name, [universal](const STLFormula& formula, const OrbitType& upper, const OrbitType& lower, const py::object& horizon, const py::object& time, const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) { return quantify_stl_orbit(formula, upper, &lower, horizon, time, options, continuous, universal); }, py::arg("formula"), py::arg("upper"), py::arg("lower"), py::arg("horizon"), py::arg("time"), py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
+        module.def(name, [universal](const STLFormula& formula, const OrbitHistory& history, const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) { return universal ? all(formula, history, options, continuous) : exists(formula, history, options, continuous); }, py::arg("formula"), py::arg("history"), py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
+        module.def(name, [universal](const STLFormula& formula, const OrbitHistory& upper, const OrbitHistory& lower, const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous) { return universal ? all(formula, upper, lower, options, continuous) : exists(formula, upper, lower, options, continuous); }, py::arg("formula"), py::arg("upper"), py::arg("lower"), py::arg("options") = STLSignalFamilyMonitorOptions(), py::arg("continuous") = STLContinuousMonitorOptions());
     }
 }
 
@@ -462,8 +405,7 @@ void export_stl_orbit(pybind11::module& module) {
 
 void reasoning_submodule(pybind11::module& module) {
     export_stl_orbit(module);
-    export_stl_quantifiers<LabelledEnclosure>(module);
-    export_stl_quantifiers<HybridEnclosure>(module);
+    export_stl_quantifiers(module);
     export_discrete_stl_witness(module);
     export_labelled_paving_values(module);
     export_hybrid_augmented_paving_value(module);

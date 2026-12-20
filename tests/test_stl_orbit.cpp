@@ -41,6 +41,7 @@
 #include "integration/selected_inclusion_integrator.hpp"
 #include "logging/test_runner.hpp"
 #include "reasoning/stl_orbit.hpp"
+#include "../src/stl_orbit_native.hpp"
 #include "system/discrete_time_hybrid_automaton.hpp"
 #include "system/hybrid_automata.hpp"
 #include "system/odae.hpp"
@@ -444,6 +445,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto large = F(predicate(RealExpression(x) > Real(2.5_x)), {1, 1});
         const auto alternatives = small || large;
         const auto upper = evolver.orbit(initial, termination, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper.history())));
         ARIADNE_TESTING_PROVE(definitely(A(alternatives, upper, horizon, start)));
         ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, upper, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(E(large, upper, horizon, start)));
@@ -505,6 +507,7 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(A(alternatives, unsplit, horizon, start)));
         evolver.configuration().set_initial_subdivision_depth(1u);
         const auto split = evolver.orbit(initial, termination, Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(alternatives, split.history())));
         ARIADNE_TESTING_PROVE(definitely(A(alternatives, split, horizon, start)));
         ARIADNE_TESTING_PROVE(!possibly(E(!alternatives, split, horizon, start)));
         ARIADNE_TESTING_PROVE(unknown(A(alternatives, split, horizon, start, {1u, 0u, 0u})));
@@ -664,6 +667,18 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         const auto alternatives = predicate(RealExpression(x) <= Real(0.125_x)) ||
                                   predicate(RealExpression(x) >= Real(-0.125_x));
         const auto safe = G(predicate(RealExpression(x) > -2), {0, horizon});
+        const auto upper_orbit = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER);
+        const auto lower_orbit = evolver.orbit(initial, Real(0.25_x), Semantics::LOWER);
+        ARIADNE_TESTING_PROVE(definitely(A(safe, upper_orbit.history())));
+        ARIADNE_TESTING_PROVE(definitely(E(safe, lower_orbit.history())));
+        ARIADNE_TESTING_PROVE(definitely(A(safe, upper_orbit.history(), lower_orbit.history())));
+        ARIADNE_TESTING_PROVE(!possibly(E(!safe, upper_orbit.history(), lower_orbit.history())));
+        ARIADNE_TESTING_PROVE(unknown(A(safe, OrbitHistory{})));
+        const auto overlong = G(truth(), {0, Rational(1, 2)});
+        ARIADNE_TESTING_PROVE(unknown(A(overlong, upper_orbit.history())));
+        const auto shorter = evolver.orbit(initial, Real(0.125_x), Semantics::LOWER);
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(safe, upper_orbit.history(), shorter.history()));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)A(safe, lower_orbit.history(), upper_orbit.history()));
         const auto unsplit = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
         ARIADNE_TESTING_PROVE(unknown(A(alternatives, unsplit, horizon, start)));
         ARIADNE_TESTING_PROVE(definitely(A(safe, unsplit, horizon, start)));
@@ -871,6 +886,15 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(!possibly(A(!safe, lower, horizon, query, {0u, 3u, 1u})));
         ARIADNE_TESTING_PROVE(definitely(E(safe, upper, lower, horizon, query, {3u, 3u, 1u})));
         ARIADNE_TESTING_PROVE(unknown(A(safe, upper, lower, horizon, query, {3u, 3u, 1u})));
+        // The public API evaluates elapsed time from each actual source,
+        // not absolute time zero, even when the initial clock varies.
+        const auto upper_history = evolver.orbit(initial, Real(0.25_x), Semantics::UPPER).history();
+        const auto lower_history = evolver.orbit(initial, Real(0.25_x), Semantics::LOWER).history();
+        const auto relative_safe = G(predicate(RealExpression(x) > -1), {0, horizon});
+        ARIADNE_TESTING_PROVE(definitely(A(relative_safe, upper_history)));
+        ARIADNE_TESTING_PROVE(definitely(E(relative_safe, lower_history)));
+        ARIADNE_TESTING_PROVE(definitely(A(relative_safe, upper_history, lower_history)));
+        ARIADNE_TESTING_PROVE(!possibly(E(!relative_safe, upper_history, lower_history)));
         // A window longer than the certified run has no feasible start.
         const auto too_long = G(predicate(RealExpression(x) > -1), {0, Rational(5, 16)});
         ARIADNE_TESTING_PROVE(unknown(E(too_long, lower, horizon, Rational(0))));

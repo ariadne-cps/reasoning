@@ -162,56 +162,6 @@ std::optional<STLDiscreteWitness> find_discrete_stl_witness(
     const STLFormula&, const DiscreteEvolutionRun&, const Integer& horizon,
     const Integer& time, const STLDiscreteWitnessSearchOptions& = {});
 
-/** @brief Universal STL satisfaction over the physical family represented by a native discrete run.
- *  @details The horizon is the full relative run horizon; time is an absolute
- *  integer clock. Requires the source and defined-dynamics contracts of
- *  discrete_horizon_evidence. UPPER can prove truth using complete path
- *  coverage; LOWER can prove falsity using a certified common witness.
- *  Unsupported or incomplete evidence, out-of-horizon queries and exhausted
- *  proof budgets yield indeterminacy. Structural or invalid-clock errors throw.
- */
-ValidatedKleenean all(const STLFormula&, const DiscreteEvolutionRun&, const Integer& horizon,
-                      const Integer& time, const STLSignalFamilyMonitorOptions& = {});
-/** @brief Existential dual: LOWER can prove truth and UPPER can prove falsity. */
-ValidatedKleenean exists(const STLFormula&, const DiscreteEvolutionRun&, const Integer& horizon,
-                         const Integer& time, const STLSignalFamilyMonitorOptions& = {});
-/** @brief Universal path quantifier for a native discrete run. */
-inline ValidatedKleenean A(const STLFormula& f, const DiscreteEvolutionRun& run, const Integer& horizon,
-                           const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
-    return all(f, run, horizon, time, options);
-}
-/** @brief Existential path quantifier for a native discrete run. */
-inline ValidatedKleenean E(const STLFormula& f, const DiscreteEvolutionRun& run, const Integer& horizon,
-                           const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
-    return exists(f, run, horizon, time, options);
-}
-
-/** @brief Universal path satisfaction on a native discrete hybrid Orbit.
- *  @details The horizon is a relative integer duration and time an absolute
- *  integer index. Symbolic formulas observe their named variables across
- *  modes, irrespective of additional local coordinates or ordering.
- *  Positional atoms retain the initial ordered space. A path missing a
- *  required observation cannot certify coverage or witnesses.
- *  Blocked paths and missing native genealogy conservatively prevent
- *  complete coverage. Discrete location and event predicates are not
- *  introduced by this real-valued observation adapter.
- */
-ValidatedKleenean all(const STLFormula&, const Orbit<HybridEnclosure>&, const Integer& horizon,
-                      const Integer& time, const STLSignalFamilyMonitorOptions& = {});
-/** @brief Existential dual for native discrete hybrid paths. */
-ValidatedKleenean exists(const STLFormula&, const Orbit<HybridEnclosure>&, const Integer& horizon,
-                         const Integer& time, const STLSignalFamilyMonitorOptions& = {});
-/** @brief Universal discrete hybrid path quantifier. */
-inline ValidatedKleenean A(const STLFormula& f, const Orbit<HybridEnclosure>& orbit, const Integer& horizon,
-                           const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
-    return all(f, orbit, horizon, time, options);
-}
-/** @brief Existential discrete hybrid path quantifier. */
-inline ValidatedKleenean E(const STLFormula& f, const Orbit<HybridEnclosure>& orbit, const Integer& horizon,
-                           const Integer& time, const STLSignalFamilyMonitorOptions& options = {}) {
-    return exists(f, orbit, horizon, time, options);
-}
-
 /** @brief A finite continuous-time enclosure oracle backed by a snapshot of a complete ordinary orbit.
  *
  * The initial and final clocks may be nonsingleton. Without a certified
@@ -232,11 +182,13 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
     RealSpace _space;
     RationalInterval _domain;
     RationalInterval _observation_domain;
+    std::optional<RationalInterval> _relative_origin;
     std::vector<Piece> _pieces;
 
     std::vector<LabelledEnclosure> sections(const RationalInterval&) const;
     STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace&, bool exact_space,
-                             const std::optional<RationalInterval>& certified_domain = std::nullopt);
+                             const std::optional<RationalInterval>& certified_domain = std::nullopt,
+                             const std::optional<RationalInterval>& relative_origin = std::nullopt);
 
   public:
     /** @brief Snapshot the initial, reach and final enclosures with their absolute clocks. */
@@ -251,6 +203,12 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
      *  scalar observations in local coordinates, retaining numerical constraints.
      */
     STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace& observed);
+    /** @brief Observe elapsed time since the admitted source, using a certified duration.
+     *  @details The provider must certify continuation for this duration from
+     *  every represented start. The origin interval must enclose those starts.
+     */
+    STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>&, const RealSpace& observed,
+                             const RationalInterval& origin, const Rational& duration);
     /** @brief Ordered observed state and auxiliary variables. */
     const RealSpace& space() const override { return _space; }
     /** @brief Common closed physical-time domain used for STL monitoring. */
@@ -273,165 +231,45 @@ class STLContinuousOrbitSignal final : public ContinuousTimeSignalInterface<Vali
 
 /** @brief Adapt a complete validated ordinary continuous orbit. */
 STLContinuousOrbitSignal make_continuous_stl_signal(const Orbit<LabelledEnclosure>&);
-/** @brief Universal satisfaction using native continuous UPPER path coverage.
- *  @details The horizon is a relative physical duration; time is an absolute
- *  rational clock. Uses the validated numerical coverage guarantees of
- *  Evolution and checks that the native history covers the formula horizon.
- *  UPPER coverage can establish universal truth; a certified complete
- *  LOWER path can establish existential truth (or refute universal truth).
- *  NONE, incomplete paths and exhausted proof budgets yield indeterminacy.
- *  UPPER coverage does not certify nonemptiness.
+/** @brief Quantify a formula at the origin of the native evolution.
+ *  @details The producer's termination and path evidence are read from the
+ *  history. Continuous signals use elapsed time since each admitted source,
+ *  not an arbitrarily selected absolute clock. Missing or insufficient
+ *  evidence yields indeterminacy. Paired histories must describe the same
+ *  physical family, with UPPER first and LOWER second.
  */
-ValidatedKleenean all(const STLFormula&, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun&,
-                      const Rational& horizon, const Rational& time,
+ValidatedKleenean all(const STLFormula&, const OrbitHistory&,
                       const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
-/** @brief Existential dual of continuous UPPER coverage; no existence inferred from an outer set. */
-ValidatedKleenean exists(const STLFormula&, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun&,
-                         const Rational& horizon, const Rational& time,
+ValidatedKleenean exists(const STLFormula&, const OrbitHistory&,
                          const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
-/** @brief Universal path quantifier for continuous native evidence. */
-inline ValidatedKleenean A(const STLFormula& f, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& run,
-                           const Rational& horizon, const Rational& time,
-                           const STLSignalFamilyMonitorOptions& family = {},
-                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return all(f, run, horizon, time, family, continuous);
-}
-/** @brief Existential path quantifier for continuous native evidence. */
-inline ValidatedKleenean E(const STLFormula& f, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& run,
-                           const Rational& horizon, const Rational& time,
-                           const STLSignalFamilyMonitorOptions& family = {},
-                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return exists(f, run, horizon, time, family, continuous);
-}
-
-/** @brief Universal satisfaction on a native continuous hybrid Orbit.
- *  @details The horizon is a relative physical duration and time an absolute
- *  rational clock. The producer's UPPER semantics and complete native
- *  paths provide the outer cover. Both sides of a jump are conservatively
- *  observed at its physical time; no interpolation across resets is used.
- *  Certified native LOWER paths provide existential witnesses, not outer
- *  coverage. Symbolic formulas observe only their named variables in
- *  each chart; positional atoms require the initial ordered space. NONE,
- *  incompatible or incomplete paths and exhausted budgets cannot prove
- *  a conclusion without other sufficient evidence.
- */
-ValidatedKleenean all(const STLFormula&, const Orbit<HybridEnclosure>&,
-                      const Rational& horizon, const Rational& time,
+ValidatedKleenean all(const STLFormula&, const OrbitHistory& upper, const OrbitHistory& lower,
                       const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
-/** @brief Existential satisfaction using native continuous hybrid path evidence. */
-ValidatedKleenean exists(const STLFormula&, const Orbit<HybridEnclosure>&,
-                         const Rational& horizon, const Rational& time,
+ValidatedKleenean exists(const STLFormula&, const OrbitHistory& upper, const OrbitHistory& lower,
                          const STLSignalFamilyMonitorOptions& = {}, const STLContinuousMonitorOptions& = STLContinuousMonitorOptions());
-/** @brief Universal continuous hybrid path quantifier. */
-inline ValidatedKleenean A(const STLFormula& f, const Orbit<HybridEnclosure>& orbit,
-                           const Rational& horizon, const Rational& time,
+/** @brief Universal quantifier at the evolution origin. */
+inline ValidatedKleenean A(const STLFormula& formula, const OrbitHistory& history,
                            const STLSignalFamilyMonitorOptions& family = {},
                            const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return all(f, orbit, horizon, time, family, continuous);
+    return all(formula, history, family, continuous);
 }
-/** @brief Existential continuous hybrid path quantifier. */
-inline ValidatedKleenean E(const STLFormula& f, const Orbit<HybridEnclosure>& orbit,
-                           const Rational& horizon, const Rational& time,
+/** @brief Existential quantifier at the evolution origin. */
+inline ValidatedKleenean E(const STLFormula& formula, const OrbitHistory& history,
                            const STLSignalFamilyMonitorOptions& family = {},
                            const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return exists(f, orbit, horizon, time, family, continuous);
+    return exists(formula, history, family, continuous);
 }
-
-/** @name Paired UPPER/LOWER evidence for the same physical family
- *  @details The first result must have UPPER semantics and cover the
- *  intended family; the second must have LOWER semantics and its witnesses
- *  must belong to that same family (same model, source and termination).
- *  Different numerical configurations and incomplete individual proofs are
- *  allowed. Matching clocks and labels are checked when available, but
- *  these checks cannot establish equivalence of independently evolved
- *  models or initial sets. The caller must pair results of the same target.
- *  Wrong roles or incompatible metadata throw std::invalid_argument.
- *  One STL family delegates outer coverage to UPPER and witness search to
- *  LOWER; the STL monitor owns the proof order and budgets. Pairing
- *  physically different families violates the provider precondition.
- */
-///@{
-/** @brief Universal satisfaction using both pieces of evidence. */
-ValidatedKleenean all(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
-                      const Integer& horizon, const Integer& time,
-                      const STLSignalFamilyMonitorOptions& family = {});
-/** @brief Alias for paired universal satisfaction. */
-inline ValidatedKleenean A(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
-                           const Integer& horizon, const Integer& time,
-                           const STLSignalFamilyMonitorOptions& family = {}) {
-    return all(formula, upper, lower, horizon, time, family);
+/** @brief Universal quantifier combining the two evidence channels. */
+inline ValidatedKleenean A(const STLFormula& formula, const OrbitHistory& upper, const OrbitHistory& lower,
+                           const STLSignalFamilyMonitorOptions& family = {},
+                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return all(formula, upper, lower, family, continuous);
 }
-/** @brief Existential satisfaction using both pieces of evidence. */
-ValidatedKleenean exists(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
-                         const Integer& horizon, const Integer& time,
-                         const STLSignalFamilyMonitorOptions& family = {});
-/** @brief Alias for paired existential satisfaction. */
-inline ValidatedKleenean E(const STLFormula& formula, const DiscreteEvolutionRun& upper, const DiscreteEvolutionRun& lower,
-                           const Integer& horizon, const Integer& time,
-                           const STLSignalFamilyMonitorOptions& family = {}) {
-    return exists(formula, upper, lower, horizon, time, family);
+/** @brief Existential quantifier combining the two evidence channels. */
+inline ValidatedKleenean E(const STLFormula& formula, const OrbitHistory& upper, const OrbitHistory& lower,
+                           const STLSignalFamilyMonitorOptions& family = {},
+                           const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
+    return exists(formula, upper, lower, family, continuous);
 }
-/** @brief Universal satisfaction using both pieces of evidence. */
-ValidatedKleenean all(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
-                      const Rational& horizon, const Rational& time,
-                      const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
-/** @brief Alias for paired universal satisfaction. */
-inline ValidatedKleenean A(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
-                           const Rational& horizon, const Rational& time,
-                           const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return all(formula, upper, lower, horizon, time, family, continuous);
-}
-/** @brief Existential satisfaction using both pieces of evidence. */
-ValidatedKleenean exists(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
-                         const Rational& horizon, const Rational& time,
-                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
-/** @brief Alias for paired existential satisfaction. */
-inline ValidatedKleenean E(const STLFormula& formula, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& upper, const ContinuousTimeEvolver<ValidatedTag>::EvolutionRun& lower,
-                           const Rational& horizon, const Rational& time,
-                           const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return exists(formula, upper, lower, horizon, time, family, continuous);
-}
-/** @brief Universal satisfaction using both pieces of evidence. */
-ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                      const Integer& horizon, const Integer& time,
-                      const STLSignalFamilyMonitorOptions& family = {});
-/** @brief Alias for paired universal satisfaction. */
-inline ValidatedKleenean A(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                           const Integer& horizon, const Integer& time,
-                           const STLSignalFamilyMonitorOptions& family = {}) {
-    return all(formula, upper, lower, horizon, time, family);
-}
-/** @brief Existential satisfaction using both pieces of evidence. */
-ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                         const Integer& horizon, const Integer& time,
-                         const STLSignalFamilyMonitorOptions& family = {});
-/** @brief Alias for paired existential satisfaction. */
-inline ValidatedKleenean E(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                           const Integer& horizon, const Integer& time,
-                           const STLSignalFamilyMonitorOptions& family = {}) {
-    return exists(formula, upper, lower, horizon, time, family);
-}
-/** @brief Universal satisfaction using both pieces of evidence. */
-ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                      const Rational& horizon, const Rational& time,
-                      const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
-/** @brief Alias for paired universal satisfaction. */
-inline ValidatedKleenean A(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                           const Rational& horizon, const Rational& time,
-                           const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return all(formula, upper, lower, horizon, time, family, continuous);
-}
-/** @brief Existential satisfaction using both pieces of evidence. */
-ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                         const Rational& horizon, const Rational& time,
-                         const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions());
-/** @brief Alias for paired existential satisfaction. */
-inline ValidatedKleenean E(const STLFormula& formula, const Orbit<HybridEnclosure>& upper, const Orbit<HybridEnclosure>& lower,
-                           const Rational& horizon, const Rational& time,
-                           const STLSignalFamilyMonitorOptions& family = {}, const STLContinuousMonitorOptions& continuous = STLContinuousMonitorOptions()) {
-    return exists(formula, upper, lower, horizon, time, family, continuous);
-}
-///@}
 
 /** @brief Monitor at an instant using the declared time domain; options affect continuous monitoring only. */
 ValidatedKleenean satisfies(const STLFormula&, const Orbit<LabelledEnclosure>&, const Rational&, const STLContinuousMonitorOptions&);

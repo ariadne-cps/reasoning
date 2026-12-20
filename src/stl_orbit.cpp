@@ -27,6 +27,7 @@
  */
 
 #include "reasoning/stl_orbit.hpp"
+#include "stl_orbit_native.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -808,12 +809,12 @@ class HybridDiscreteSTLFamily final : public DiscreteTimeSignalFamilyInterface {
     }
 };
 
-std::unique_ptr<DiscreteTimeSignalFamilyInterface> make_hybrid_discrete_family(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
+std::unique_ptr<DiscreteTimeSignalFamilyInterface> make_hybrid_discrete_family(const STLFormula& formula, const OrbitHistory& history,
                                                                                const Integer& horizon, const Integer& time) {
     if (horizon < Integer(0))
         throw std::invalid_argument("Negative hybrid discrete STL horizon");
-    const auto run = orbit.history().get<HybridDiscreteEvolutionRun>();
-    if (!run || run->semantics != orbit.semantics() ||
+    const auto run = history.get<HybridDiscreteEvolutionRun>();
+    if (!run || run->semantics != history.semantics() ||
         (run->semantics != Semantics::UPPER && run->semantics != Semantics::LOWER))
         return {};
     validate_evolution_history(run->history);
@@ -831,7 +832,7 @@ std::unique_ptr<DiscreteTimeSignalFamilyInterface> make_hybrid_discrete_family(c
 ValidatedKleenean quantify_hybrid_discrete(const STLFormula& formula, const Orbit<HybridEnclosure>& orbit,
                                            const Integer& horizon, const Integer& time,
                                            const STLSignalFamilyMonitorOptions& options, bool universal) {
-    const auto family = make_hybrid_discrete_family(formula, orbit, horizon, time);
+    const auto family = make_hybrid_discrete_family(formula, orbit.history(), horizon, time);
     if (!family)
         return ValidatedKleenean(LogicalValue::INDETERMINATE);
     return universal ? all(formula, *family, Rational(time), options)
@@ -910,8 +911,13 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
     : STLContinuousOrbitSignal(orbit, orbit.initial().state_auxiliary_space(), true, certified_domain) {}
 
 STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit, const RealSpace& observed,
-                                                   bool exact_space, const std::optional<RationalInterval>& certified_domain)
-    : _space(observed), _domain(Rational(0), Rational(0)), _observation_domain(Rational(0), Rational(0)) {
+                                                   const RationalInterval& origin, const Rational& duration)
+    : STLContinuousOrbitSignal(orbit, observed, false, RationalInterval(Rational(0), duration), origin) {}
+
+STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure>& orbit, const RealSpace& observed,
+                                                   bool exact_space, const std::optional<RationalInterval>& certified_domain,
+                                                   const std::optional<RationalInterval>& relative_origin)
+    : _space(observed), _domain(Rational(0), Rational(0)), _observation_domain(Rational(0), Rational(0)), _relative_origin(relative_origin) {
     if (orbit.time_domain_type() == TimeDomainType::DISCRETE) {
         throw std::invalid_argument("Cannot adapt a declared discrete orbit as continuous");
     }
@@ -969,7 +975,8 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
             throw std::invalid_argument("STL continuous orbit has no common physical-time domain");
         _domain = RationalInterval(initial_clock.upper_bound(), *earliest_final);
     }
-    const Rational start = _domain.lower_bound(), terminal = _domain.upper_bound();
+    const Rational start = _relative_origin ? _relative_origin->lower_bound() + _domain.lower_bound() : _domain.lower_bound();
+    const Rational terminal = _relative_origin ? _relative_origin->upper_bound() + _domain.upper_bound() : _domain.upper_bound();
     if (!is_finite(start) || !is_finite(terminal) || terminal < start)
         throw std::invalid_argument("Invalid STL continuous orbit domain");
     std::sort(_pieces.begin(), _pieces.end(), [](const Piece& lhs, const Piece& rhs) {
@@ -1005,14 +1012,15 @@ STLContinuousOrbitSignal::STLContinuousOrbitSignal(const Orbit<LabelledEnclosure
 }
 
 std::vector<LabelledEnclosure> STLContinuousOrbitSignal::sections(const RationalInterval& time) const {
-    const Rational l = time.lower_bound();
-    const Rational u = time.upper_bound();
-    if (!is_finite(l) || !is_finite(u) || l > u) {
+    if (!is_finite(time.lower_bound()) || !is_finite(time.upper_bound()) || time.lower_bound() > time.upper_bound())
         throw std::invalid_argument("STL continuous orbit requires a finite nonempty time query");
-    }
-    if (l < _domain.lower_bound() || u > _domain.upper_bound()) {
+    if (time.lower_bound() < _domain.lower_bound() || time.upper_bound() > _domain.upper_bound())
         throw std::out_of_range("STL continuous orbit time outside its domain");
-    }
+    // All possible absolute observations of this elapsed-time window.
+    // Forgetting the start/clock correlation widens the result; it never
+    // selects a particular physical start or invents a LOWER witness.
+    const Rational l = _relative_origin ? _relative_origin->lower_bound() + time.lower_bound() : time.lower_bound();
+    const Rational u = _relative_origin ? _relative_origin->upper_bound() + time.upper_bound() : time.upper_bound();
     // A non-dyadic rational is enclosed by directed rounding, never
     // replaced by a rounded singleton which could omit the requested time.
     const FloatDPBounds window(l, u, dp);
@@ -1105,6 +1113,7 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
     ContinuousWitnessCandidate _candidate;
     ExactBoxType _box;
     RationalInterval _query;
+    bool _relative;
 
     // Evaluate the physical initial clock on a source parameter box.
     // These are the admitted coordinates, not those of any reached chart.
@@ -1154,8 +1163,8 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
   public:
     NativeContinuousWitnessCandidate(const NativeContinuousRun& run, const Rational& horizon,
                                      const ContinuousWitnessCandidate& candidate, ExactBoxType box,
-                                     const RationalInterval& query)
-        : _run(run), _horizon(horizon), _candidate(candidate), _box(std::move(box)), _query(query) {}
+                                     const RationalInterval& query, bool relative)
+        : _run(run), _horizon(horizon), _candidate(candidate), _box(std::move(box)), _query(query), _relative(relative) {}
 
     SignalHandle certify() const override {
         if (!continuous_witness_seed_feasible(_run, _horizon, _candidate, _box))
@@ -1177,10 +1186,12 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
         append_continuous_path_clocks(clocks, entries, entries.size() - 1u);
         if (!continuous_path_clocks_compatible(clocks, *first))
             return {};
-        const auto domain = common_continuous_domain(*first, _horizon);
+        const auto domain = _relative ? std::optional<RationalInterval>(RationalInterval(Rational(0), _horizon)) : common_continuous_domain(*first, _horizon);
         if (!domain || !contains_time_window(*domain, _query))
             return {};
         try {
+            if (_relative)
+                return std::make_shared<STLContinuousOrbitSignal>(path, path.initial().state_auxiliary_space(), *first, _horizon);
             return std::make_shared<STLContinuousOrbitSignal>(path, *domain);
         } catch (const std::invalid_argument&) {
             return {};
@@ -1188,13 +1199,13 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
     }
 
     std::vector<Handle> refine() const override {
-        const auto allowed = admissible_start();
         const auto current = source_clock(_box);
+        const auto allowed = _relative ? current : admissible_start();
         if (!allowed || !current || !intersect_clock_ranges(*allowed, *current))
             return {};
 
         const auto child_handle = [&](const ExactBoxType& box) -> Handle {
-            return std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, box, _query);
+            return std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, box, _query, _relative);
         };
         const auto smaller = [&](const ExactBoxType& box) {
             return !box.is_empty() && !same(box, _box);
@@ -1221,9 +1232,10 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
         }
 
         // Feasibility alone is not enough: a feasible candidate may
-        // still fail the temporal certificate. Once the source clock
-        // fits, further splitting cannot tighten the retained flow maps.
-        if (contains_time_window(*allowed, *current))
+        // still fail the temporal certificate. In relative mode a
+        // narrower feasible source clock can narrow the observation time
+        // window, without restricting any reached chart.
+        if (!_relative && contains_time_window(*allowed, *current))
             return {};
         const Rational excess = temporal_excess(*current, *allowed);
         const Rational width = current->upper_bound() - current->lower_bound();
@@ -1276,11 +1288,12 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
     RationalInterval _first;
     RealSpace _space;
     RationalInterval _query;
+    bool _relative;
 
   public:
     NativeContinuousSignalFamily(const NativeContinuousRun& run, const Rational& horizon,
-                                 const RationalInterval& first, const RealSpace& space, const RationalInterval& query)
-        : _run(run), _horizon(horizon), _first(first), _space(space), _query(query) {}
+                                 const RationalInterval& first, const RealSpace& space, const RationalInterval& query, bool relative)
+        : _run(run), _horizon(horizon), _first(first), _space(space), _query(query), _relative(relative) {}
 
     void visit_witness_candidates(const WitnessVisitor& visit) const override {
         if (_run.semantics != Semantics::LOWER)
@@ -1290,7 +1303,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
             auto box = seed.reduced_domain();
             if (box.is_empty() || !definitely(box.is_bounded()))
                 continue;
-            if (!visit(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, candidate, std::move(box), _query)))
+            if (!visit(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, candidate, std::move(box), _query, _relative)))
                 return;
         }
     }
@@ -1446,8 +1459,9 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                     // must establish the complete requested query.
                     const auto local = EvolutionDetail::continuous_evidence_clock_range(seed);
                     const auto first = local ? intersect_clock_ranges(_first, *local) : std::nullopt;
-                    const auto domain = first ? common_continuous_domain(*first, _horizon) : std::nullopt;
-                    if (!domain || !contains_time_window(*domain, _query) ||
+                    const auto domain = _relative ? std::optional<RationalInterval>(RationalInterval(Rational(0), _horizon))
+                                                  : (first ? common_continuous_domain(*first, _horizon) : std::nullopt);
+                    if (!first || !domain || !contains_time_window(*domain, _query) ||
                         !continuous_path_clocks_compatible(clocks, *first)) {
                         reach.resize(saved);
                         clocks.resize(saved_clocks);
@@ -1462,7 +1476,10 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
                     path.adjoin_final(terminal);
                     std::optional<STLContinuousOrbitSignal> signal;
                     try {
-                        signal.emplace(path, *domain);
+                        if (_relative)
+                            signal.emplace(path, _space, *first, _horizon);
+                        else
+                            signal.emplace(path, *domain);
                     } catch (const std::invalid_argument&) {
                         completed = false;
                     }
@@ -1494,7 +1511,7 @@ class NativeContinuousSignalFamily final : public ContinuousTimeSignalFamilyInte
 };
 
 std::unique_ptr<ContinuousTimeSignalFamilyInterface> make_continuous_run_family(const STLFormula& formula, const NativeContinuousRun& run,
-                                                                                const Rational& horizon, const Rational& time) {
+                                                                                const Rational& horizon, const Rational& time, bool relative = false) {
     if (!is_finite(horizon) || horizon < Rational(0) || !is_finite(time)) {
         throw std::invalid_argument("Invalid native continuous STL query");
     }
@@ -1509,11 +1526,12 @@ std::unique_ptr<ContinuousTimeSignalFamilyInterface> make_continuous_run_family(
         return {};
     // The root supplies only a necessary outer time bound. Requiring its
     // common domain here would discard valid path-local certificates.
-    const RationalInterval possible(first->lower_bound(), first->upper_bound() + horizon);
+    const RationalInterval possible = relative ? RationalInterval(Rational(0), horizon)
+                                               : RationalInterval(first->lower_bound(), first->upper_bound() + horizon);
     const RationalInterval query(time, time + formula.horizon());
     if (!contains_time_window(possible, query))
         return {};
-    return std::make_unique<NativeContinuousSignalFamily>(run, horizon, *first, seed.state_auxiliary_space(), query);
+    return std::make_unique<NativeContinuousSignalFamily>(run, horizon, *first, seed.state_auxiliary_space(), query, relative);
 }
 
 ValidatedKleenean quantify_continuous_run(const STLFormula& formula, const NativeContinuousRun& run,
@@ -1536,7 +1554,8 @@ LabelledEnclosure hybrid_continuous_observation(const HybridEnclosure& enclosure
 
 /** @brief Build the same conservative observation oracle for either semantics. */
 std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
-    const HybridContinuousEvolutionRun& run, const HybridContinuousPath& path, const HybridObservationSpace& observation) {
+    const HybridContinuousEvolutionRun& run, const HybridContinuousPath& path, const HybridObservationSpace& observation,
+    const std::optional<Real>& relative_target = std::nullopt) {
     const auto& history = *run.history;
     const auto entry_at = [&](EvolutionCheckpointId id) -> const HybridEvolutionEntry& {
         return history.object(id.trajectory).entries.at(id.entry);
@@ -1570,6 +1589,20 @@ std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
         return {};
     observations.adjoin_final(hybrid_continuous_observation(final));
     try {
+        if (relative_target) {
+            const auto local_origin = EvolutionDetail::hybrid_continuous_evidence_clock(seed);
+            const auto root_origin = EvolutionDetail::hybrid_continuous_evidence_clock(run.initial());
+            if (!local_origin || !root_origin)
+                return {};
+            const auto origin = intersect_clock_ranges(*local_origin, *root_origin);
+            const auto bounds = relative_target->get(dp);
+            if (!origin || !is_finite(bounds.lower_raw()))
+                return {};
+            const Rational duration = Rational(bounds.lower_raw()) - origin->upper_bound();
+            if (duration < Rational(0))
+                return {};
+            return std::make_shared<STLContinuousOrbitSignal>(observations, observation.space, *origin, duration);
+        }
         return std::make_shared<STLContinuousOrbitSignal>(observations, observation.space);
     } catch (const std::invalid_argument&) {
         return {};
@@ -1580,19 +1613,20 @@ std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
 class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterface::WitnessCandidate {
     const HybridContinuousEvolutionRun& _run;
     HybridContinuousPath _path;
-    Rational _terminal;
+    Real _terminal;
     HybridObservationSpace _observation;
     ExactBoxType _box;
+    bool _relative;
 
   public:
     HybridContinuousSTLWitness(const HybridContinuousEvolutionRun& run, HybridContinuousPath path,
-                               const Rational& terminal, const HybridObservationSpace& observation, ExactBoxType box)
-        : _run(run), _path(std::move(path)), _terminal(terminal), _observation(observation), _box(std::move(box)) {}
+                               const Real& terminal, const HybridObservationSpace& observation, ExactBoxType box, bool relative)
+        : _run(run), _path(std::move(path)), _terminal(terminal), _observation(observation), _box(std::move(box)), _relative(relative) {}
 
     SignalHandle certify() const override {
         if (!hybrid_continuous_witness_seed_feasible(_run, _terminal, _path, _box))
             return {};
-        return hybrid_continuous_path_signal(_run, _path, _observation);
+        return hybrid_continuous_path_signal(_run, _path, _observation, _relative ? std::optional<Real>(_terminal) : std::nullopt);
     }
 
     std::vector<Handle> refine() const override {
@@ -1605,9 +1639,9 @@ class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterf
                 const auto children = _box.split();
                 std::vector<Handle> result;
                 if (!same(children.first, _box) && !children.first.is_empty())
-                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, children.first));
+                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, children.first, _relative));
                 if (!same(children.second, _box) && !children.second.is_empty())
-                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, children.second));
+                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, children.second, _relative));
                 return result;
             }
         }
@@ -1618,16 +1652,17 @@ class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterf
 /** @brief Present complete native continuous hybrid covers and witnesses to STL. */
 class HybridContinuousSTLFamily final : public ContinuousTimeSignalFamilyInterface {
     const HybridContinuousEvolutionRun& _run;
-    Rational _terminal;
+    Real _terminal;
     HybridObservationSpace _observation;
+    bool _relative;
 
   public:
-    HybridContinuousSTLFamily(const HybridContinuousEvolutionRun& run, const Rational& terminal, const HybridObservationSpace& observation)
-        : _run(run), _terminal(terminal), _observation(observation) {}
+    HybridContinuousSTLFamily(const HybridContinuousEvolutionRun& run, const Real& terminal, const HybridObservationSpace& observation, bool relative = false)
+        : _run(run), _terminal(terminal), _observation(observation), _relative(relative) {}
 
     bool visit_cover(const CoverVisitor& visit) const override {
         return visit_hybrid_continuous_upper_paths(_run, _terminal, [&](const HybridContinuousPath& path) {
-            const auto signal = hybrid_continuous_path_signal(_run, path, _observation);
+            const auto signal = hybrid_continuous_path_signal(_run, path, _observation, _relative ? std::optional<Real>(_terminal) : std::nullopt);
             return signal && visit(*signal);
         });
     }
@@ -1641,7 +1676,7 @@ class HybridContinuousSTLFamily final : public ContinuousTimeSignalFamilyInterfa
             auto box = seed.continuous_set().reduced_domain();
             if (box.is_empty() || !definitely(box.is_bounded()))
                 return true;
-            return visit(std::make_shared<HybridContinuousSTLWitness>(_run, path, _terminal, _observation, std::move(box)));
+            return visit(std::make_shared<HybridContinuousSTLWitness>(_run, path, _terminal, _observation, std::move(box), _relative));
         });
     }
 };
@@ -1812,8 +1847,8 @@ ValidatedKleenean all(const STLFormula& formula, const Orbit<HybridEnclosure>& u
         lower.time_domain_type() != TimeDomainType::DISCRETE)
         throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
     require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = make_hybrid_discrete_family(formula, upper, horizon, time);
-    const auto inner = make_hybrid_discrete_family(formula, lower, horizon, time);
+    const auto outer = make_hybrid_discrete_family(formula, upper.history(), horizon, time);
+    const auto inner = make_hybrid_discrete_family(formula, lower.history(), horizon, time);
     const PairedSignalFamily<DiscreteTimeSignalFamilyInterface> combined(outer.get(), inner.get());
     return all(formula, combined, Rational(time), family);
 }
@@ -1826,8 +1861,8 @@ ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>
         lower.time_domain_type() != TimeDomainType::DISCRETE)
         throw std::invalid_argument("STL paired hybrid evidence has incompatible time domains");
     require_paired_initials(upper.initial(), lower.initial());
-    const auto outer = make_hybrid_discrete_family(formula, upper, horizon, time);
-    const auto inner = make_hybrid_discrete_family(formula, lower, horizon, time);
+    const auto outer = make_hybrid_discrete_family(formula, upper.history(), horizon, time);
+    const auto inner = make_hybrid_discrete_family(formula, lower.history(), horizon, time);
     const PairedSignalFamily<DiscreteTimeSignalFamilyInterface> combined(outer.get(), inner.get());
     return exists(formula, combined, Rational(time), family);
 }
@@ -1858,6 +1893,173 @@ ValidatedKleenean exists(const STLFormula& formula, const Orbit<HybridEnclosure>
     const auto inner = make_hybrid_continuous_family(formula, lower, horizon, time);
     const PairedSignalFamily<ContinuousTimeSignalFamilyInterface> combined(outer.get(), inner.get());
     return exists(formula, combined, time, family, continuous);
+}
+
+namespace {
+
+std::unique_ptr<ContinuousTimeSignalFamilyInterface> relative_continuous_family(const STLFormula& formula, const OrbitHistory& history) {
+    if (const auto run = history.get<NativeContinuousRun>()) {
+        if (!run->requested_duration)
+            return {};
+        const auto bounds = run->requested_duration->get(dp);
+        if (!is_finite(bounds.lower_raw()) || bounds.lower_raw() < FloatDP(0, dp))
+            return {};
+        const Rational duration(bounds.lower_raw());
+        return make_continuous_run_family(formula, *run, duration, Rational(0), true);
+    }
+    if (const auto run = history.get<HybridContinuousEvolutionRun>()) {
+        if (!run->requested_termination || !run->history || !run->history->root())
+            return {};
+        const auto& target = run->requested_termination->maximum_time();
+        return std::make_unique<HybridContinuousSTLFamily>(*run, target, hybrid_observation_space(formula, run->initial().state_auxiliary_space()), true);
+    }
+    return {};
+}
+
+struct DiscreteHistoryFamily {
+    std::unique_ptr<DiscreteTimeSignalFamilyInterface> family;
+    Integer origin;
+};
+
+DiscreteHistoryFamily relative_discrete_family(const STLFormula& formula, const OrbitHistory& history) {
+    if (const auto run = history.get<DiscreteEvolutionRun>()) {
+        if (!run->requested_duration || !run->history.root())
+            return {{}, Integer(0)};
+        const auto origin = discrete_clock(run->initial());
+        return {make_discrete_run_family(formula, *run, *run->requested_duration, origin), origin};
+    }
+    if (const auto run = history.get<HybridDiscreteEvolutionRun>()) {
+        const auto root = run->history.root();
+        if (!run->requested_termination_index || !root)
+            return {{}, Integer(0)};
+        const auto origin = run->history.object(*root).entries.front().work.index;
+        return {make_hybrid_discrete_family(formula, history, *run->requested_termination_index - origin, origin), origin};
+    }
+    return {{}, Integer(0)};
+}
+
+// Distinct effective targets can be disproved, but overlapping numerical
+// bounds never prove equality. The same-target contract remains the caller's.
+void require_compatible_targets(const Real& upper, const Real& lower) {
+    const auto a = upper.get(dp);
+    const auto b = lower.get(dp);
+    if (a.upper_raw() < b.lower_raw() || b.upper_raw() < a.lower_raw())
+        throw std::invalid_argument("STL paired histories have incompatible termination times");
+}
+
+void require_paired_histories(const OrbitHistory& upper, const OrbitHistory& lower) {
+    require_paired_semantics(upper.semantics(), lower.semantics());
+    if (upper.time_domain_type() != lower.time_domain_type())
+        throw std::invalid_argument("STL paired histories have incompatible time domains");
+    if (const auto a = upper.get<DiscreteEvolutionRun>()) {
+        const auto b = lower.get<DiscreteEvolutionRun>();
+        if (!b)
+            throw std::invalid_argument("STL paired histories have incompatible native types");
+        if (a->history.root() && b->history.root())
+            require_paired_initials(a->initial(), b->initial());
+        if (a->requested_duration && b->requested_duration) {
+            if (*a->requested_duration != *b->requested_duration)
+                throw std::invalid_argument("STL paired histories have incompatible termination indices");
+        }
+        return;
+    }
+    if (const auto a = upper.get<NativeContinuousRun>()) {
+        const auto b = lower.get<NativeContinuousRun>();
+        if (!b)
+            throw std::invalid_argument("STL paired histories have incompatible native types");
+        if (a->history.root() && b->history.root())
+            require_paired_continuous_initials(a->initial(), b->initial());
+        if (a->requested_duration && b->requested_duration)
+            require_compatible_targets(*a->requested_duration, *b->requested_duration);
+        return;
+    }
+    if (const auto a = upper.get<HybridDiscreteEvolutionRun>()) {
+        const auto b = lower.get<HybridDiscreteEvolutionRun>();
+        if (!b)
+            throw std::invalid_argument("STL paired histories have incompatible native types");
+        if (a->history.root() && b->history.root())
+            require_paired_initials(a->initial(), b->initial());
+        if (a->requested_termination_index && b->requested_termination_index) {
+            if (*a->requested_termination_index != *b->requested_termination_index)
+                throw std::invalid_argument("STL paired histories have incompatible termination indices");
+        }
+        return;
+    }
+    if (const auto a = upper.get<HybridContinuousEvolutionRun>()) {
+        const auto b = lower.get<HybridContinuousEvolutionRun>();
+        if (!b)
+            throw std::invalid_argument("STL paired histories have incompatible native types");
+        if (a->history && b->history && a->history->root() && b->history->root())
+            require_paired_initials(a->initial(), b->initial());
+        if (a->requested_termination && b->requested_termination) {
+            const auto& first = *a->requested_termination;
+            const auto& second = *b->requested_termination;
+            require_compatible_targets(first.maximum_time(), second.maximum_time());
+            if (first.maximum_steps() != second.maximum_steps() || first.terminating_events() != second.terminating_events())
+                throw std::invalid_argument("STL paired histories have incompatible hybrid termination criteria");
+        }
+    }
+}
+
+ValidatedKleenean quantify_history(const STLFormula& formula, const OrbitHistory& history, const OrbitHistory* lower,
+                                   const STLSignalFamilyMonitorOptions& options, const STLContinuousMonitorOptions& continuous,
+                                   bool universal) {
+    if (!history || (lower && !*lower))
+        return ValidatedKleenean(LogicalValue::INDETERMINATE);
+    if (lower)
+        require_paired_histories(history, *lower);
+    if (history.time_domain_type() == TimeDomainType::DISCRETE) {
+        const auto first = relative_discrete_family(formula, history);
+        if (!lower) {
+            if (!first.family)
+                return ValidatedKleenean(LogicalValue::INDETERMINATE);
+            return universal ? all(formula, *first.family, Rational(first.origin), options)
+                             : exists(formula, *first.family, Rational(first.origin), options);
+        }
+        const auto second = relative_discrete_family(formula, *lower);
+        if (first.family && second.family && first.origin != second.origin)
+            throw std::invalid_argument("STL paired histories have incompatible initial indices");
+        const auto& origin = first.family ? first.origin : second.origin;
+        const PairedSignalFamily<DiscreteTimeSignalFamilyInterface> combined(first.family.get(), second.family.get());
+        return universal ? all(formula, combined, Rational(origin), options)
+                         : exists(formula, combined, Rational(origin), options);
+    }
+    if (history.time_domain_type() == TimeDomainType::CONTINUOUS) {
+        const auto first = relative_continuous_family(formula, history);
+        if (!lower) {
+            if (!first)
+                return ValidatedKleenean(LogicalValue::INDETERMINATE);
+            return universal ? all(formula, *first, Rational(0), options, continuous)
+                             : exists(formula, *first, Rational(0), options, continuous);
+        }
+        const auto second = relative_continuous_family(formula, *lower);
+        const PairedSignalFamily<ContinuousTimeSignalFamilyInterface> combined(first.get(), second.get());
+        return universal ? all(formula, combined, Rational(0), options, continuous)
+                         : exists(formula, combined, Rational(0), options, continuous);
+    }
+    return ValidatedKleenean(LogicalValue::INDETERMINATE);
+}
+
+} // namespace
+
+ValidatedKleenean all(const STLFormula& formula, const OrbitHistory& history,
+                      const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    return quantify_history(formula, history, nullptr, family, continuous, true);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const OrbitHistory& history,
+                         const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    return quantify_history(formula, history, nullptr, family, continuous, false);
+}
+
+ValidatedKleenean all(const STLFormula& formula, const OrbitHistory& upper, const OrbitHistory& lower,
+                      const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    return quantify_history(formula, upper, &lower, family, continuous, true);
+}
+
+ValidatedKleenean exists(const STLFormula& formula, const OrbitHistory& upper, const OrbitHistory& lower,
+                         const STLSignalFamilyMonitorOptions& family, const STLContinuousMonitorOptions& continuous) {
+    return quantify_history(formula, upper, &lower, family, continuous, false);
 }
 
 namespace {

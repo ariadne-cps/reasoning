@@ -352,3 +352,30 @@ introduced by the adapter. Explicit finite bounds still limit the search;
 without them, unresolved refinements can be expensive or fail to terminate
 in practice. STL's continuous evaluation budget is likewise unrestricted
 by default; the numerical time partition remains unchanged.
+
+
+## History-facing quantification
+
+Application-level quantifiers accept an OrbitHistory, or UPPER and LOWER
+histories of the same physical family, with optional monitor budgets only.
+The original producer termination and native path are used internally.
+Explicit-clock quantification remains an internal regression/diagnostic
+interface. Python uses the same history-facing overloads.
+
+Continuous history monitoring starts at elapsed time zero. An uncertain
+admitted source clock [a,b] maps a relative query [l,u] to the enclosing
+absolute interval [a+l,b+u]. This deliberately forgets clock correlation
+and may widen observations, but cannot select independent physical witnesses.
+The ordinary certified duration is the lower bound of the requested Real;
+for hybrid paths it is the lower bound of the absolute termination minus the
+latest admitted source time. An unsupported, incomplete or too-short path
+cannot prove a full-horizon formula. Effective non-dyadic termination may
+leave a conservative gap at the exact requested endpoint. This is separate
+from the native proof that a rounded hybrid final represents the target.
+
+Paired histories reject provably different termination times, discrete
+indices, and hybrid jump limits or terminating-event sets. Overlap of
+bounds for effective Real targets is not proof of equality; the caller
+must still supply the same physical family and termination criterion.
+The uncertain-start regression exercises the history-facing API across
+the full relative ordinary duration, including both evidence channels.
