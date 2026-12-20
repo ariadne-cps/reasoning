@@ -379,8 +379,8 @@ FloatDPBounds clock_correlated_observation(const EffectiveScalarMultivariateFunc
             const Rational value_width = Rational(direct.upper_raw()) - Rational(direct.lower_raw());
             if (clock_width > Rational(0) && value_width > Rational(0)) {
                 const Rational scale = value_width / clock_width;
-                const FloatDPBounds rounded(scale, scale, dp);
-                const auto coefficient = rounded.lower_raw();
+                const FloatDPBounds scale_bounds(scale, scale, dp);
+                const auto coefficient = scale_bounds.lower_raw();
                 if (coefficient != FloatDP(1u, dp)) {
                     tighten(coefficient);
                     tighten(-coefficient);
