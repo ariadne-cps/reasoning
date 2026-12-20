@@ -436,3 +436,24 @@ without exact representation evidence. The regression distinguishes a
 rational query immediately below 1/3 from one immediately above it, both
 inside the same DP rounding interval, and checks the independent LOWER
 restriction. No public quantifier signature changes.
+
+## Hybrid elapsed-time witness refinement
+
+The native hybrid termination is an absolute effective time, so admitted
+sources with different initial clocks need not have the same elapsed
+duration. A feasible LOWER source whose entire clock bound does not fit
+the formula horizon may still contain an early-start witness. Evaluate
+the initial clock on its candidate source box and intersect with the
+root and admitted clock bounds. If the duration is not yet certified,
+refine a source parameter direction that strictly narrows the clock
+bound. Each resulting candidate must independently pass the native
+feasibility and continuation audit. Later numerical charts are not
+restricted and their clock/state correlations are not assumed to share
+the source parameterization. Pruning a source candidate never proves
+absence of a witness.
+
+The hybrid regressions distinguish two queries within the DP rounding
+interval of the 1/3 target, and check a LOWER witness with an uncertain
+source clock and absolute 1/12 termination. A finite refinement budget
+must select the clock-dependent coordinate rather than the wider
+clock-independent coordinate. Overlong formulas remain unresolved.

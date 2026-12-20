@@ -926,6 +926,53 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(definitely(A(inside, upper, lower)));
     }
 
+    void test_quantified_hybrid_continuous_nondyadic_interior() {
+        const RealVariable x("x"), y("y");
+        const DiscreteLocation mode(1);
+        ContinuousTimeHybridAutomaton system;
+        system.new_mode(mode, OrdinaryDifferentialAlgebraicEquation({dot(x) = 0, dot(y) = 0}));
+        HybridContinuousTimeEvolver<ValidatedTag> evolver(system);
+        evolver.set_integrator(GradedTaylorSeriesIntegrator(1e-3));
+        evolver.configuration().set_maximum_step_size(0.125);
+        const auto safe = predicate(RealExpression(x) > -1);
+        const auto unknown = [](const ValidatedKleenean& result) {
+            return !definitely(result) && possibly(result);
+        };
+
+        // The native UPPER path certifies the rounded terminal section.
+        // Distinguish rational queries on either side of the effective
+        // target even though both lie in its DP rounding interval.
+        const Rational endpoint(1, 3);
+        const Rational epsilon(0x1p-60_x);
+        const Real target(endpoint);
+        const Rational inside = endpoint - epsilon;
+        const Rational outside = endpoint + epsilon;
+        const HybridBoxSet initial(mode, {-0.25_dec <= x <= 0.25_dec, -0.125_dec <= y <= 0.125_dec});
+        const auto upper = evolver.orbit(initial, HybridTime(target, 3), Semantics::UPPER);
+        ARIADNE_TESTING_PROVE(definitely(A(F(safe, {inside, inside}), upper)));
+        ARIADNE_TESTING_PROVE(!possibly(E(F(!safe, {inside, inside}), upper)));
+        ARIADNE_TESTING_PROVE(unknown(A(F(safe, {outside, outside}), upper)));
+
+        // A certified native LOWER continuation from an uncertain source
+        // can reach the same absolute target after different durations.
+        // The feasible early-start half has enough time for this formula;
+        // the wider, clock-independent y coordinate must not drive refinement.
+        const ExactIntervalType x_domain(0, 0.03125_x);
+        const ExactIntervalType y_domain(-0.03125_x, 0.03125_x);
+        const ExactBoxType domain({x_domain, y_domain});
+        auto source = evolver.enclosure(HybridExactBox(mode, RealSpace({x, y}), domain));
+        source.set_time_function(evolver.function_factory().create_coordinate(domain, 0u));
+        const Rational end(1, 12);
+        const auto lower = evolver.orbit(source, HybridTime(Real(end), 3), Semantics::LOWER);
+        const Rational duration = end - Rational(3, 128);
+        const auto late = F(safe, {duration, duration});
+        ARIADNE_TESTING_PROVE(unknown(E(late, lower, {0u, 3u, 0u})));
+        ARIADNE_TESTING_PROVE(definitely(E(late, lower, {0u, 3u, 1u})));
+        ARIADNE_TESTING_PROVE(!possibly(A(!late, lower, {0u, 3u, 1u})));
+        const auto too_long = F(safe, {endpoint, endpoint});
+        ARIADNE_TESTING_PROVE(unknown(E(too_long, lower, {0u, 3u, 1u})));
+    }
+
     void test_validated_continuous_orbit() {
         const RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
@@ -1068,6 +1115,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_path_clock_domains);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_continuous_witness_temporal_refinement);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_nondyadic_interior);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_hybrid_continuous_nondyadic_interior);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

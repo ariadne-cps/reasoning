@@ -1524,10 +1524,30 @@ bool target_covers_time(const Real& target, const Rational& required) {
     return is_finite(refined.lower_raw()) && required <= Rational(refined.lower_raw());
 }
 
+// A LOWER source box is admitted only after the native feasibility and
+// continuation audit. Its clock image can narrow the possible origin
+// without restricting any of the later (possibly reconditioned) charts.
+std::optional<RationalInterval> hybrid_source_origin(const HybridContinuousEvolutionRun& run,
+                                                     const HybridEnclosure& seed, const ExactBoxType* box = nullptr) {
+    const auto local = EvolutionDetail::hybrid_continuous_evidence_clock(seed);
+    const auto root = EvolutionDetail::hybrid_continuous_evidence_clock(run.initial());
+    if (!local || !root)
+        return {};
+    const auto origin = intersect_clock_ranges(*local, *root);
+    if (!origin || !box)
+        return origin;
+    const auto clock = seed.time_function();
+    const UpperIntervalType range = box->dimension() == 0u ? clock.range() : Ariadne::apply(clock, *box);
+    const auto l = range.lower_bound().raw(), u = range.upper_bound().raw();
+    if (!is_finite(l) || !is_finite(u) || u < l)
+        return {};
+    return intersect_clock_ranges(*origin, RationalInterval(Rational(l), Rational(u)));
+}
+
 /** @brief Build the same conservative observation oracle for either semantics. */
 std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
     const HybridContinuousEvolutionRun& run, const HybridContinuousPath& path, const HybridObservationSpace& observation,
-    const Real& target, const Rational& required_duration) {
+    const Real& target, const Rational& required_duration, const ExactBoxType* source_box = nullptr) {
     const auto& history = *run.history;
     const auto entry_at = [&](EvolutionCheckpointId id) -> const HybridEvolutionEntry& {
         return history.object(id.trajectory).entries.at(id.entry);
@@ -1561,11 +1581,7 @@ std::shared_ptr<STLContinuousOrbitSignal> hybrid_continuous_path_signal(
         return {};
     observations.adjoin_final(hybrid_continuous_observation(final));
     try {
-        const auto local_origin = EvolutionDetail::hybrid_continuous_evidence_clock(seed);
-        const auto root_origin = EvolutionDetail::hybrid_continuous_evidence_clock(run.initial());
-        if (!local_origin || !root_origin)
-            return {};
-        const auto origin = intersect_clock_ranges(*local_origin, *root_origin);
+        const auto origin = hybrid_source_origin(run, seed, source_box);
         const auto bounds = target.get(dp);
         if (!origin || !is_finite(bounds.lower_raw()))
             return {};
@@ -1594,6 +1610,12 @@ class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterf
     ExactBoxType _box;
     Rational _required_duration;
 
+    std::optional<RationalInterval> source_origin(const ExactBoxType& box) const {
+        const auto id = _path.checkpoints.front();
+        const auto& seed = _run.history->object(id.trajectory).entries.at(id.entry).work.enclosure;
+        return hybrid_source_origin(_run, seed, &box);
+    }
+
   public:
     HybridContinuousSTLWitness(const HybridContinuousEvolutionRun& run, HybridContinuousPath path,
                                const Real& terminal, const HybridObservationSpace& observation, ExactBoxType box, const Rational& required_duration)
@@ -1602,26 +1624,79 @@ class HybridContinuousSTLWitness final : public ContinuousTimeSignalFamilyInterf
     SignalHandle certify() const override {
         if (!hybrid_continuous_witness_seed_feasible(_run, _terminal, _path, _box))
             return {};
-        return hybrid_continuous_path_signal(_run, _path, _observation, _terminal, _required_duration);
+        return hybrid_continuous_path_signal(_run, _path, _observation, _terminal, _required_duration, &_box);
     }
 
     std::vector<Handle> refine() const override {
-        // Refinement proves only source feasibility. It does not restrict
-        // subsequent numerical charts or select independent reached points.
-        if (hybrid_continuous_witness_seed_feasible(_run, _terminal, _path, _box))
+        const auto child_handle = [&](const ExactBoxType& box) -> Handle {
+            return std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, box, _required_duration);
+        };
+        const auto smaller = [&](const ExactBoxType& box) {
+            return !box.is_empty() && !same(box, _box);
+        };
+
+        // Preserve the existing constructive source feasibility search.
+        // Each candidate is audited independently before it can certify.
+        if (!hybrid_continuous_witness_seed_feasible(_run, _terminal, _path, _box)) {
+            for (SizeType i = 0u; i != _box.dimension(); ++i) {
+                if (_box[i].lower_bound() < _box[i].upper_bound()) {
+                    const auto children = _box.split();
+                    std::vector<Handle> result;
+                    if (smaller(children.first))
+                        result.push_back(child_handle(children.first));
+                    if (smaller(children.second))
+                        result.push_back(child_handle(children.second));
+                    return result;
+                }
+            }
             return {};
+        }
+
+        // Even a feasible source may not yet certify the full elapsed
+        // formula horizon. An early-start subset may have enough time.
+        // Refinement narrows only the source clock bound, never a later chart.
+        const auto current = source_origin(_box);
+        if (!current)
+            return {};
+        if (target_covers_time(_terminal, current->upper_bound() + _required_duration))
+            return {};
+        const auto target_bounds = _terminal.get(dp);
+        if (!is_finite(target_bounds.upper_raw()))
+            return {};
+        const Rational latest_possible_start = Rational(target_bounds.upper_raw()) - _required_duration;
+        if (current->lower_bound() > latest_possible_start)
+            return {};
+
+        const Rational width = current->upper_bound() - current->lower_bound();
+        Rational best_width = width;
+        std::vector<Handle> best;
         for (SizeType i = 0u; i != _box.dimension(); ++i) {
-            if (_box[i].lower_bound() < _box[i].upper_bound()) {
-                const auto children = _box.split();
-                std::vector<Handle> result;
-                if (!same(children.first, _box) && !children.first.is_empty())
-                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, children.first, _required_duration));
-                if (!same(children.second, _box) && !children.second.is_empty())
-                    result.push_back(std::make_shared<HybridContinuousSTLWitness>(_run, _path, _terminal, _observation, children.second, _required_duration));
-                return result;
+            if (_box[i].lower_bound() >= _box[i].upper_bound())
+                continue;
+            const auto children = _box.split(i);
+            std::vector<Handle> promising;
+            Rational split_width = width;
+            for (const auto* child: {&children.first, &children.second}) {
+                if (!smaller(*child))
+                    continue;
+                const auto origin = source_origin(*child);
+                if (!origin)
+                    continue;
+                if (origin->lower_bound() > latest_possible_start)
+                    continue;
+                const Rational w = origin->upper_bound() - origin->lower_bound();
+                if (w >= width)
+                    continue;
+                promising.push_back(child_handle(*child));
+                if (w < split_width)
+                    split_width = w;
+            }
+            if (split_width < best_width) {
+                best = std::move(promising);
+                best_width = split_width;
             }
         }
-        return {};
+        return best;
     }
 };
 
