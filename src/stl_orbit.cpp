@@ -1098,6 +1098,44 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
     ExactBoxType _box;
     RationalInterval _query;
 
+    // Evaluate the physical initial clock on a source parameter box.
+    // These are the admitted coordinates, not those of any reached chart.
+    std::optional<RationalInterval> source_clock(const ExactBoxType& box) const {
+        const auto initial = EvolutionDetail::continuous_evidence_clock_range(_run.initial());
+        const auto& seed = _run.history.object(_candidate.seed.trajectory).entries.at(_candidate.seed.entry).work.second;
+        const auto local = EvolutionDetail::continuous_evidence_clock_range(seed);
+        if (!initial || !local)
+            return {};
+        const auto admitted = intersect_clock_ranges(*initial, *local);
+        if (!admitted)
+            return {};
+        const UpperIntervalType range = seed.number_of_parameters() == 0u ? seed.time_function().range()
+                                                                          : Ariadne::apply(seed.time_function(), box);
+        const auto l = range.lower_bound().raw(), u = range.upper_bound().raw();
+        if (!is_finite(l) || !is_finite(u) || u < l)
+            return {};
+        return intersect_clock_ranges(*admitted, RationalInterval(Rational(l), Rational(u)));
+    }
+
+    // A trajectory starting at t0 covers [q0,q1] for duration h exactly
+    // when q1-h <= t0 <= q0. A bound disjoint from this window is useless.
+    std::optional<RationalInterval> admissible_start() const {
+        const Rational first = _query.upper_bound() - _horizon;
+        const Rational last = _query.lower_bound();
+        if (last < first)
+            return {};
+        return RationalInterval(first, last);
+    }
+
+    static Rational temporal_excess(const RationalInterval& clock, const RationalInterval& allowed) {
+        Rational excess(0);
+        if (clock.lower_bound() < allowed.lower_bound())
+            excess += allowed.lower_bound() - clock.lower_bound();
+        if (clock.upper_bound() > allowed.upper_bound())
+            excess += clock.upper_bound() - allowed.upper_bound();
+        return excess;
+    }
+
   public:
     NativeContinuousWitnessCandidate(const NativeContinuousRun& run, const Rational& horizon,
                                      const ContinuousWitnessCandidate& candidate, ExactBoxType box,
@@ -1117,22 +1155,7 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
                     path.adjoin_final(contribution.enclosure);
             }
         }
-        const auto initial = EvolutionDetail::continuous_evidence_clock_range(_run.initial());
-        const auto& seed = entries.front().work.second;
-        const auto local = EvolutionDetail::continuous_evidence_clock_range(seed);
-        if (!initial || !local)
-            return {};
-        const auto admitted = intersect_clock_ranges(*initial, *local);
-        if (!admitted)
-            return {};
-        // The feasible source box certifies the initial witness. Restrict
-        // only its clock evaluation; do not restrict any reached chart.
-        const UpperIntervalType range = seed.number_of_parameters() == 0u ? seed.time_function().range()
-                                                                          : Ariadne::apply(seed.time_function(), _box);
-        const auto l = range.lower_bound().raw(), u = range.upper_bound().raw();
-        if (!is_finite(l) || !is_finite(u) || u < l)
-            return {};
-        const auto first = intersect_clock_ranges(*admitted, RationalInterval(Rational(l), Rational(u)));
+        const auto first = source_clock(_box);
         if (!first)
             return {};
         ContinuousPathClocks clocks;
@@ -1150,22 +1173,85 @@ class NativeContinuousWitnessCandidate final : public ContinuousTimeSignalFamily
     }
 
     std::vector<Handle> refine() const override {
-        // Only refine source feasibility. A smaller source box does not
-        // narrow the existing reached charts without new numerical evidence.
-        if (continuous_witness_seed_feasible(_run, _horizon, _candidate, _box))
+        const auto allowed = admissible_start();
+        const auto current = source_clock(_box);
+        if (!allowed || !current || !intersect_clock_ranges(*allowed, *current))
             return {};
+
+        const auto child_handle = [&](const ExactBoxType& box) -> Handle {
+            return std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, box, _query);
+        };
+        const auto smaller = [&](const ExactBoxType& box) {
+            return !box.is_empty() && !same(box, _box);
+        };
+
+        // Preserve the existing feasibility search, pruning only boxes
+        // whose initial clock cannot possibly cover the requested window.
+        if (!continuous_witness_seed_feasible(_run, _horizon, _candidate, _box)) {
+            for (SizeType i = 0u; i != _box.dimension(); ++i) {
+                if (_box[i].lower_bound() < _box[i].upper_bound()) {
+                    const auto children = _box.split();
+                    std::vector<Handle> result;
+                    for (const auto* child: {&children.first, &children.second}) {
+                        if (smaller(*child)) {
+                            const auto clock = source_clock(*child);
+                            if (clock && intersect_clock_ranges(*allowed, *clock))
+                                result.push_back(child_handle(*child));
+                        }
+                    }
+                    return result;
+                }
+            }
+            return {};
+        }
+
+        // Feasibility alone is not enough: a feasible candidate may
+        // still fail the temporal certificate. Once the source clock
+        // fits, further splitting cannot tighten the retained flow maps.
+        if (contains_time_window(*allowed, *current))
+            return {};
+        const Rational excess = temporal_excess(*current, *allowed);
+        const Rational width = current->upper_bound() - current->lower_bound();
+        std::optional<Rational> best_excess;
+        std::optional<Rational> best_width;
+        std::vector<Handle> best;
+
+        // Test each parameter direction, rather than bisecting the
+        // geometrically widest but possibly clock-independent variable.
+        // Require strict progress to avoid an unbounded search on a
+        // constant clock with irreducible numerical error.
         for (SizeType i = 0u; i != _box.dimension(); ++i) {
-            if (_box[i].lower_bound() < _box[i].upper_bound()) {
-                const auto children = _box.split();
-                std::vector<Handle> result;
-                if (!same(children.first, _box) && !children.first.is_empty())
-                    result.push_back(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, children.first, _query));
-                if (!same(children.second, _box) && !children.second.is_empty())
-                    result.push_back(std::make_shared<NativeContinuousWitnessCandidate>(_run, _horizon, _candidate, children.second, _query));
-                return result;
+            if (_box[i].lower_bound() >= _box[i].upper_bound())
+                continue;
+            const auto children = _box.split(i);
+            std::vector<Handle> promising;
+            std::optional<Rational> split_excess;
+            std::optional<Rational> split_width;
+            for (const auto* child: {&children.first, &children.second}) {
+                if (!smaller(*child))
+                    continue;
+                const auto clock = source_clock(*child);
+                if (!clock || !intersect_clock_ranges(*allowed, *clock))
+                    continue;
+                const Rational e = temporal_excess(*clock, *allowed);
+                const Rational w = clock->upper_bound() - clock->lower_bound();
+                if (e > excess || (e == excess && w >= width))
+                    continue;
+                promising.push_back(child_handle(*child));
+                if (!split_excess || e < *split_excess || (e == *split_excess && w < *split_width)) {
+                    split_excess = e;
+                    split_width = w;
+                }
+            }
+            if (split_excess && (!best_excess || *split_excess < *best_excess ||
+                                 (*split_excess == *best_excess && *split_width < *best_width))) {
+                best = std::move(promising);
+                best_excess = split_excess;
+                best_width = split_width;
             }
         }
-        return {};
+        // No improvement is unresolved evidence, never absence of a witness.
+        return best;
     }
 };
 

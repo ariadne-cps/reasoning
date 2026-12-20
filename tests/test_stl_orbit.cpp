@@ -839,6 +839,44 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         ARIADNE_TESTING_PROVE(unknown(A(safe, upper, lower, horizon, start)));
     }
 
+    void test_continuous_witness_temporal_refinement() {
+        const RealVariable x("x"), y("y");
+        const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1, dot(y) = 0});
+        const TaylorPicardIntegrator integrator(StepMaximumError(1e-6_pr));
+        ContinuousTimeEvolver<ValidatedTag> evolver(equation, integrator);
+        auto& config = evolver.configuration();
+        config.set_maximum_step_size(0.125);
+        config.set_maximum_enclosure_radius(2.0);
+        config.set_enable_reconditioning(false);
+        config.set_initial_subdivision_depth(0u);
+        auto initial = evolver.enclosure(ExactBoxType({
+            {0, 0.125_x},
+            {-1, 1}
+        }));
+        // A genuine state-dependent initial clock, not a widened constant.
+        // The y parameter is wider but independent of the clock.
+        const auto clock = EffectiveScalarMultivariateFunction::coordinate(initial.number_of_parameters(), 0u);
+        initial.set_time_function(initial.configuration().function_factory().create(initial.parameter_domain(), clock));
+        const Rational horizon(1, 4), query(3, 32);
+        const auto safe = G(predicate(RealExpression(x) > -1), {0, Rational(1, 8)});
+        const auto unknown = [](const ValidatedKleenean& result) {
+            return !definitely(result) && possibly(result);
+        };
+        const auto lower = evolver.evolution_history(initial, Real(0.25_x), Semantics::LOWER);
+        const auto upper = evolver.evolution_history(initial, Real(0.25_x), Semantics::UPPER);
+        // The source is already feasible. Its full clock range is too
+        // wide, but bisecting x certifies the entire absolute-time query.
+        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, query, {0u, 3u, 0u})));
+        ARIADNE_TESTING_PROVE(unknown(E(safe, lower, horizon, query, {0u, 1u, 1u})));
+        ARIADNE_TESTING_PROVE(definitely(E(safe, lower, horizon, query, {0u, 3u, 1u})));
+        ARIADNE_TESTING_PROVE(!possibly(A(!safe, lower, horizon, query, {0u, 3u, 1u})));
+        ARIADNE_TESTING_PROVE(definitely(E(safe, upper, lower, horizon, query, {3u, 3u, 1u})));
+        ARIADNE_TESTING_PROVE(unknown(A(safe, upper, lower, horizon, query, {3u, 3u, 1u})));
+        // A window longer than the certified run has no feasible start.
+        const auto too_long = G(predicate(RealExpression(x) > -1), {0, Rational(5, 16)});
+        ARIADNE_TESTING_PROVE(unknown(E(too_long, lower, horizon, Rational(0))));
+    }
+
     void test_validated_continuous_orbit() {
         const RealVariable x("x");
         const OrdinaryDifferentialAlgebraicEquation equation({dot(x) = 1});
@@ -979,6 +1017,7 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_run);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_rounded_clocks);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_quantified_continuous_path_clock_domains);
+    ARIADNE_TESTING_ADD_TEST(Fixture, test_continuous_witness_temporal_refinement);
     ARIADNE_TESTING_ADD_TEST(Fixture, test_validated_continuous_orbit);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

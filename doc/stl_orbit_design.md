@@ -135,8 +135,19 @@ any reached chart. Path endpoint clocks, including recombined suffixes,
 must be compatible with the path-local initial range. If a cover path
 cannot certify the requested window, the cover is incomplete; if a
 witness cannot certify it, the witness is unavailable. Neither implies
-falsity. Source refinement is still driven by feasibility, not temporal
-precision alone.
+falsity. Source refinement is driven by both feasibility and temporal precision.
+For a query window [q0,q1] and a certified relative duration d, a
+candidate's initial clock must lie in [q1-d,q0]. Even a feasible source
+can be subdivided when its clock bound overlaps but is not contained in
+that window. Test parameter directions for a strict reduction of
+temporal excess or, with equal excess, clock width. Retain promising
+children, prefer the direction with the best child bound, and stop if
+no immediate progress is certified. Disjoint initial clock bounds are
+pruned. This is an incomplete witness-search heuristic, not a proof of
+nonexistence; it avoids endlessly bisecting an uncertain constant clock.
+Only the initial clock is restricted. No numerical flow chart is
+restricted or recomputed. STL's candidate and depth budgets remain
+authoritative.
 
 The observation oracle exposes observation_domain() as the outer hull
 of the retained numerical clock ranges, separately from domain(),
@@ -144,7 +155,11 @@ which remains the common physical domain for STL evaluation. The hull
 does not assert coverage, feasibility or existence at any particular
 time. Regression cases widen the root clock independently of the
 admitted paths and then widen one path's clock, checking both
-quantifiers and paired evidence.
+quantifiers and paired evidence. A further regression uses a genuinely
+state-dependent clock and a wider clock-independent parameter: source
+feasibility alone cannot certify the query, whereas one clock-directed
+bisection yields a witness. Zero refinement depth or an exhausted
+candidate budget must remain inconclusive.
 
 Regression cases cover unsplit versus split sources, shared suffixes,
 cover budgets, out-of-horizon queries, zero duration
