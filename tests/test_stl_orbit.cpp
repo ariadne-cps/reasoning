@@ -392,17 +392,17 @@ class Fixture : public Ariadne::Testing::ContextFixture {
         // Scheduling an arbitrary callback as UPPER does not make its
         // numerical result validated: the producer reports NONE.
         auto opaque = run_discrete_evolution_history(initial, Semantics::UPPER,
-                                                           [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
-                                                               return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
-                                                           });
+                                                     [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                                                         return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+                                                     });
         ARIADNE_TESTING_PROVE(opaque.semantics == Semantics::NONE);
         const auto opaque_orbit = std::move(opaque).into_orbit();
         ARIADNE_TESTING_PROVE(unknown(A(truth(), opaque_orbit)));
         ARIADNE_TESTING_PROVE(unknown(E(falsity(), opaque_orbit)));
         auto opaque_lower = run_discrete_evolution_history(initial, Semantics::LOWER,
-                                                                 [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
-                                                                     return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
-                                                                 });
+                                                           [](const DiscreteEvolutionCheckpoint& work) -> DiscreteEvolutionStepResult {
+                                                               return {DiscreteEvolutionStepKind::HORIZON, {{work.enclosure, EvolutionSetKind::FINAL}}, {}, work.tick};
+                                                           });
         ARIADNE_TESTING_PROVE(opaque_lower.semantics == Semantics::NONE);
         const auto opaque_lower_orbit = std::move(opaque_lower).into_orbit();
         ARIADNE_TESTING_PROVE(unknown(E(truth(), opaque_lower_orbit)));
